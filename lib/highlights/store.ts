@@ -31,6 +31,9 @@ export class HighlightInputError extends Error {
   }
 }
 
+/** Fixture-level rejection is not about a single candidate. */
+export const REJECT_REASON = 'All candidates rejected for this fixture'
+
 const fallbackStore = (() => {
   try {
     return validateHighlightStore(bundledHighlights)
@@ -125,7 +128,7 @@ export async function operationsFromSelection(
       fixtureId,
       action: 'reject',
       source: 'youtube',
-      reason: 'Candidate rejected during preview',
+      reason: REJECT_REASON,
     })
   }
 
@@ -275,7 +278,7 @@ export function mergeHighlightOperations(
       status: 'rejected',
       updatedAt: nowIso,
       nextSearchAfter: new Date(now.getTime() + AUTO_REJECT_COOLDOWN_MS).toISOString(),
-      reason: operation.reason?.trim() || 'Candidate rejected during preview',
+      reason: operation.reason?.trim() || REJECT_REASON,
       ...(operation.queryHash ? { queryHash: operation.queryHash } : {}),
     }
     if (!isSameEntry(existing, entry)) {

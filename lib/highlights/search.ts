@@ -178,6 +178,9 @@ export async function findHighlightCandidates(
         fixtureId: fixture.id,
         label,
         reason: quotaActive ? 'YouTube search is in quota cooldown' : 'Fixture is in search cooldown',
+        ...(!quotaActive && existing?.nextSearchAfter
+          ? { nextSearchAfter: existing.nextSearchAfter }
+          : {}),
       })
       continue
     }

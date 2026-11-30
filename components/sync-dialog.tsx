@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Video, X } from 'lucide-react'
+import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Video } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,6 +13,18 @@ import {
 import { Input } from '@/components/ui/input'
 import { COMPETITION_MAP } from '@/lib/competitions'
 import { SYNC_MESSAGES, type UseSync } from '@/hooks/use-sync'
+import {
+  EMPTY_SELECTION,
+  approveCandidate as approveCandidateInSelection,
+  fixtureDecision,
+  formatWib,
+  groupCandidatesByFixture,
+  rejectFixture as rejectFixtureInSelection,
+  selectionCounts,
+  setManualUrl as setManualUrlInSelection,
+  undoRejectFixture,
+  type FixtureDecision,
+} from '@/lib/highlights/selection'
 import type { HighlightCandidate, HighlightSelection } from '@/lib/highlights/types'
 import type { ProposedChange } from '@/lib/sync/types'
 import { cn } from '@/lib/utils'
@@ -100,24 +112,21 @@ function ChangeCard({ change }: { change: ProposedChange }) {
 function CandidateCard({
   candidate,
   approved,
-  rejected,
   manualOverride,
+  approveDisabled,
   onApprove,
-  onReject,
 }: {
   candidate: HighlightCandidate
   approved: boolean
-  rejected: boolean
   manualOverride: boolean
+  approveDisabled: boolean
   onApprove: () => void
-  onReject: () => void
 }) {
   return (
     <article
       className={cn(
         'rounded-lg border bg-card p-3',
         approved ? 'border-emerald-400 dark:border-emerald-500/60' : 'border-border',
-        rejected && 'opacity-60',
       )}
     >
       <div className="flex flex-wrap items-start gap-2">
@@ -136,9 +145,6 @@ function CandidateCard({
             {candidate.channel} · {formatDuration(candidate.durationSeconds)} · score {candidate.score}
           </p>
         </div>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          #{candidate.fixtureId}
-        </span>
       </div>
 
       {candidate.reasons.length > 0 && (
@@ -160,32 +166,102 @@ function CandidateCard({
           variant={approved ? 'default' : 'outline'}
           size="sm"
           onClick={onApprove}
-          disabled={manualOverride}
+          disabled={approveDisabled}
           aria-pressed={approved}
         >
           <Check aria-hidden />
-          {approved ? 'Approved' : 'Approve'}
-        </Button>
-        <Button
-          type="button"
-          variant={rejected ? 'destructive' : 'outline'}
-          size="sm"
-          onClick={onReject}
-          disabled={manualOverride}
-          aria-pressed={rejected}
-        >
-          {rejected ? <Check aria-hidden /> : <X aria-hidden />}
-          {rejected ? 'Rejected' : 'Reject'}
+          {approved ? 'Dipilih' : 'Pilih'}
         </Button>
       </div>
     </article>
   )
 }
 
-const EMPTY_SELECTION: HighlightSelection = {
-  approvedCandidateIds: [],
-  rejectedFixtureIds: [],
-  manualUrls: {},
+function FixtureGroup({
+  fixtureId,
+  label,
+  candidates,
+  decision,
+  manualOverride,
+  onApprove,
+  onRejectAll,
+  onUndoReject,
+}: {
+  fixtureId: string
+  label: string
+  candidates: HighlightCandidate[]
+  decision: FixtureDecision
+  manualOverride: boolean
+  onApprove: (candidate: HighlightCandidate) => void
+  onRejectAll: () => void
+  onUndoReject: () => void
+}) {
+  const status =
+    decision.state === 'rejected'
+      ? decision.cooldownUntil
+        ? `Ditolak — cooldown sampai ${formatWib(decision.cooldownUntil)}`
+        : 'Ditolak'
+      : decision.state === 'approved'
+        ? `Dipilih: ${decision.approvedCandidate?.title ?? ''}`
+        : 'Belum diputuskan'
+
+  return (
+    <section
+      className={cn(
+        'flex flex-col gap-2 rounded-lg border p-3',
+        decision.state === 'rejected' &&
+          'border-amber-300 bg-amber-50/40 dark:border-amber-500/30 dark:bg-amber-500/5',
+      )}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-bold uppercase tracking-wider text-brand">{label}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">#{fixtureId} · {status}</p>
+          {decision.state === 'rejected' && !decision.cooldownUntil && (
+            <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              Cooldown 14 hari akan dicatat saat commit
+            </p>
+          )}
+          {decision.state === 'rejected' && decision.cooldownUntil && !decision.isPreviewReject && (
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Fixture ini masih dalam cooldown yang tersimpan.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {decision.state === 'rejected' && decision.isPreviewReject ? (
+            <Button type="button" variant="outline" size="sm" onClick={onUndoReject}>
+              Batalkan Penolakan
+            </Button>
+          ) : decision.state !== 'rejected' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRejectAll}
+              disabled={manualOverride}
+            >
+              Tolak Semua Kandidat
+            </Button>
+          ) : null}
+        </div>
+      </header>
+      <div className="flex flex-col gap-2">
+        {candidates.map((candidate) => (
+          <CandidateCard
+            key={candidate.id}
+            candidate={candidate}
+            approved={
+              decision.state === 'approved' && decision.approvedCandidate?.id === candidate.id
+            }
+            manualOverride={manualOverride}
+            approveDisabled={manualOverride || decision.state === 'rejected'}
+            onApprove={() => onApprove(candidate)}
+          />
+        ))}
+      </div>
+    </section>
+  )
 }
 
 export function SyncDialog({ sync }: { sync: UseSync }) {
@@ -215,41 +291,33 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
     setSelection(EMPTY_SELECTION)
   }, [preview])
 
-  function approveCandidate(candidate: HighlightCandidate) {
-    setSelection((current) => ({
-      ...current,
-      approvedCandidateIds: [
-        ...current.approvedCandidateIds.filter(
-          (id) => !id.startsWith(`${candidate.fixtureId}:`),
-        ),
-        candidate.id,
-      ],
-      rejectedFixtureIds: current.rejectedFixtureIds.filter((id) => id !== candidate.fixtureId),
-    }))
+  const groups = groupCandidatesByFixture(highlights?.candidates ?? [])
+  const counts = selectionCounts(selection)
+  const cooldownByFixture = new Map<string, string>()
+  const labelByFixture = new Map<string, string>()
+  for (const item of highlights?.skipped ?? []) {
+    labelByFixture.set(item.fixtureId, item.label)
+    if (item.nextSearchAfter) cooldownByFixture.set(item.fixtureId, item.nextSearchAfter)
+  }
+  for (const target of highlights?.manualTargets ?? []) {
+    if (!labelByFixture.has(target.fixtureId)) labelByFixture.set(target.fixtureId, target.label)
   }
 
-  function toggleReject(fixtureId: string) {
-    setSelection((current) => ({
-      ...current,
-      approvedCandidateIds: current.approvedCandidateIds.filter(
-        (id) => !id.startsWith(`${fixtureId}:`),
-      ),
-      rejectedFixtureIds: current.rejectedFixtureIds.includes(fixtureId)
-        ? current.rejectedFixtureIds.filter((id) => id !== fixtureId)
-        : [...current.rejectedFixtureIds, fixtureId],
-    }))
+  function approveCandidate(candidate: HighlightCandidate) {
+    setSelection((current) => approveCandidateInSelection(current, candidate))
+  }
+
+  function rejectAllCandidates(fixtureId: string) {
+    setSelection((current) => rejectFixtureInSelection(current, fixtureId))
+  }
+
+  function undoReject(fixtureId: string) {
+    setSelection((current) => undoRejectFixture(current, fixtureId))
   }
 
   function setManualUrl(fixtureId: string, url: string) {
-    setSelection((current) => {
-      const manualUrls = { ...current.manualUrls }
-      if (url.trim()) manualUrls[fixtureId] = url
-      else delete manualUrls[fixtureId]
-      return { ...current, manualUrls }
-    })
+    setSelection((current) => setManualUrlInSelection(current, fixtureId, url))
   }
-
-  const selectedCount = selection.approvedCandidateIds.length + Object.keys(selection.manualUrls).length
 
   return (
     <>
@@ -322,17 +390,28 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
                     </p>
                   )}
 
-                  {highlights.candidates.map((candidate) => (
-                    <CandidateCard
-                      key={candidate.id}
-                      candidate={candidate}
-                      approved={selection.approvedCandidateIds.includes(candidate.id)}
-                      rejected={selection.rejectedFixtureIds.includes(candidate.fixtureId)}
-                      manualOverride={!!selection.manualUrls[candidate.fixtureId]?.trim()}
-                      onApprove={() => approveCandidate(candidate)}
-                      onReject={() => toggleReject(candidate.fixtureId)}
-                    />
-                  ))}
+                  {groups.map((group) => {
+                    const decision = fixtureDecision({
+                      fixtureId: group.fixtureId,
+                      candidates: group.candidates,
+                      selection,
+                      cooldownUntil: cooldownByFixture.get(group.fixtureId),
+                    })
+                    const manualOverride = !!selection.manualUrls[group.fixtureId]?.trim()
+                    return (
+                      <FixtureGroup
+                        key={group.fixtureId}
+                        fixtureId={group.fixtureId}
+                        label={labelByFixture.get(group.fixtureId) ?? `#${group.fixtureId}`}
+                        candidates={group.candidates}
+                        decision={decision}
+                        manualOverride={manualOverride}
+                        onApprove={approveCandidate}
+                        onRejectAll={() => rejectAllCandidates(group.fixtureId)}
+                        onUndoReject={() => undoReject(group.fixtureId)}
+                      />
+                    )
+                  })}
 
                   {highlights.manualTargets.length > 0 && (
                     <details className="rounded-md border border-border px-3 py-2 text-xs" open={highlights.candidates.length === 0}>
@@ -372,6 +451,9 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
                         {highlights.skipped.map((item) => (
                           <li key={`${item.fixtureId}-${item.label}-${item.reason}`}>
                             <span className="font-medium text-foreground">{item.label}</span> — {item.reason}
+                            {item.nextSearchAfter
+                              ? ` (cooldown sampai ${formatWib(item.nextSearchAfter)})`
+                              : ''}
                           </li>
                         ))}
                       </ul>
@@ -423,9 +505,8 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 px-5 py-3">
             {hasHighlightWork && !committing && (
               <span className="mr-auto text-[11px] text-muted-foreground">
-                {selectedCount === 0
-                  ? 'No highlights selected'
-                  : `${selectedCount} highlight${selectedCount === 1 ? '' : 's'} selected`}
+                {counts.approved} video disetujui · {counts.rejected} fixture ditolak
+                {counts.manual > 0 ? ` · ${counts.manual} URL manual` : ''}
               </span>
             )}
             {sync.authenticated === true && (

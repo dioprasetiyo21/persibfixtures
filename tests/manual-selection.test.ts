@@ -114,6 +114,27 @@ test('manual URL for an unknown fixture is rejected', async () => {
   )
 })
 
+test('reject operations and fallback reason use the same shared constant', async () => {
+  assert.equal(store.REJECT_REASON, 'All candidates rejected for this fixture')
+
+  const result = await store.operationsFromSelection(signed, {
+    approvedCandidateIds: [],
+    rejectedFixtureIds: ['fx-1'],
+    manualUrls: {},
+  })
+  assert.equal(result.operations.length, 1)
+  assert.equal(result.operations[0].action, 'reject')
+  assert.equal(result.operations[0].reason, store.REJECT_REASON)
+
+  const merged = store.mergeHighlightOperations(
+    { highlights: {} },
+    [{ fixtureId: 'fx-1', action: 'reject', source: 'youtube' }],
+    new Date('2026-02-01T00:00:00Z'),
+  )
+  assert.equal(merged.store.highlights['fx-1'].status, 'rejected')
+  assert.equal(merged.store.highlights['fx-1'].reason, store.REJECT_REASON)
+})
+
 test('merging a manual operation never overwrites an existing manual highlight', () => {
   const existing: HighlightStore = {
     highlights: {

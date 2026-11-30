@@ -84,6 +84,8 @@ export interface HighlightSkipped {
   fixtureId: string
   label: string
   reason: string
+  /** ISO date until which automatic search is paused, when the skip is a cooldown. */
+  nextSearchAfter?: string
 }
 
 export interface HighlightSearchInfo {
