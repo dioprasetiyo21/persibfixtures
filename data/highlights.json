@@ -17,7 +17,8 @@
     "acl-01": {"fixtureId":"acl-01","videoId":"Bs1irH9BkeY","url":"https://www.youtube.com/watch?v=Bs1irH9BkeY","title":"Match highlights","channel":"Manual URL","source":"manual","status":"published","updatedAt":"2026-11-22T07:02:10.616Z"},
     "acl-03": {"fixtureId":"acl-03","videoId":"jdZaz4gmtrY","url":"https://www.youtube.com/watch?v=jdZaz4gmtrY","title":"Match highlights","channel":"Manual URL","source":"manual","status":"published","updatedAt":"2026-11-22T07:02:10.616Z"},
     "sl-10": {"fixtureId":"sl-10","videoId":"CDZnG7srNE4","url":"https://www.youtube.com/watch?v=CDZnG7srNE4","title":"Persib Bandung vs Bali United FC | Highlight | Pekan 10","channel":"Liga1Match","source":"manual","status":"published","updatedAt":"2026-11-22T17:20:43.416Z","publishedAt":"2026-11-22T14:22:19Z"},
-    "acl-05": {"fixtureId":"acl-05","videoId":"m2gZTA99DcA","url":"https://www.youtube.com/watch?v=m2gZTA99DcA","title":"Match highlights","channel":"Manual URL","source":"manual","status":"published","updatedAt":"2026-11-25T15:22:03.572Z"}
+    "acl-05": {"fixtureId":"acl-05","videoId":"m2gZTA99DcA","url":"https://www.youtube.com/watch?v=m2gZTA99DcA","title":"Match highlights","channel":"Manual URL","source":"manual","status":"published","updatedAt":"2026-11-25T15:22:03.572Z"},
+    "sl-11": {"fixtureId":"sl-11","source":"youtube","status":"rejected","updatedAt":"2026-11-30T05:06:08.592Z","nextSearchAfter":"2026-12-14T05:06:08.592Z","reason":"Candidate rejected during preview"}
   },
-  "searchState": {"lastSearchAt":"2026-11-25T15:21:02.517Z"}
+  "searchState": {"lastSearchAt":"2026-11-30T05:05:31.783Z"}
 }
