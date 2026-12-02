@@ -13,6 +13,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { useLanguage } from '@/components/language-provider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -23,15 +24,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { monthLabel } from '@/lib/fixtures'
+import { translate } from '@/lib/i18n'
 import type { ViewMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
-
-const VIEWS: { id: ViewMode; label: string }[] = [
-  { id: 'season', label: 'Full season' },
-  { id: 'month', label: 'Month' },
-  { id: 'upcoming', label: 'Upcoming' },
-  { id: 'completed', label: 'Results' },
-]
 
 interface CalendarToolbarProps {
   view: ViewMode
@@ -52,15 +47,25 @@ interface CalendarToolbarProps {
 }
 
 export function CalendarToolbar(p: CalendarToolbarProps) {
+  const { locale } = useLanguage()
   const idx = p.months.indexOf(p.focusMonth)
   const navDisabled = p.view === 'upcoming' || p.view === 'completed'
-  const items = p.months.map((m) => ({ value: m, label: monthLabel(m) }))
+  const views: { id: ViewMode; label: string }[] = [
+    { id: 'season', label: translate(locale, 'nav.fullSeason') },
+    { id: 'month', label: translate(locale, 'nav.month') },
+    { id: 'upcoming', label: translate(locale, 'nav.upcoming') },
+    { id: 'completed', label: translate(locale, 'nav.results') },
+  ]
+  const items = p.months.map((m) => ({ value: m, label: monthLabel(m, 'long', locale) }))
+  const refreshSchedule = translate(locale, 'toolbar.refreshSchedule')
+  const refreshScores = translate(locale, 'toolbar.refreshScores')
+  const checking = translate(locale, 'toolbar.checking')
 
   return (
     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Display" className="flex rounded-md border border-border bg-card p-0.5">
-          {VIEWS.map((v) => (
+        <div role="tablist" aria-label={translate(locale, 'nav.display')} className="flex rounded-md border border-border bg-card p-0.5">
+          {views.map((v) => (
             <button
               key={v.id}
               role="tab"
@@ -81,14 +86,14 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label="Previous month"
+            aria-label={translate(locale, 'nav.previousMonth')}
             disabled={idx <= 0}
             onClick={() => p.onMonthChange(p.months[idx - 1])}
           >
             <ChevronLeft />
           </Button>
           <Select items={items} value={p.focusMonth} onValueChange={(v) => v && p.onMonthChange(v as string)}>
-            <SelectTrigger size="sm" className="w-40 bg-card font-semibold" aria-label="Jump to month">
+            <SelectTrigger size="sm" className="w-40 bg-card font-semibold" aria-label={translate(locale, 'nav.jumpToMonth')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -102,14 +107,14 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label="Next month"
+            aria-label={translate(locale, 'nav.nextMonth')}
             disabled={idx >= p.months.length - 1}
             onClick={() => p.onMonthChange(p.months[idx + 1])}
           >
             <ChevronRight />
           </Button>
           <Button variant="outline" size="sm" onClick={p.onToday}>
-            <CalendarDays aria-hidden /> Today
+            <CalendarDays aria-hidden /> {translate(locale, 'common.today')}
           </Button>
         </div>
       </div>
@@ -121,14 +126,14 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
             type="search"
             value={p.query}
             onChange={(e) => p.onQueryChange(e.target.value)}
-            placeholder="Search opponent, venue, date…"
-            aria-label="Search matches"
+            placeholder={translate(locale, 'toolbar.searchPlaceholder')}
+            aria-label={translate(locale, 'toolbar.searchMatches')}
             className="h-8 bg-card pl-8 pr-8"
           />
           {p.query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={translate(locale, 'toolbar.clearSearch')}
               onClick={() => p.onQueryChange('')}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -142,11 +147,11 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
           onClick={p.onRefreshSchedule}
           disabled={!!p.busyKind}
           className="bg-card"
-          aria-label="Refresh schedule from official sources"
+          aria-label={translate(locale, 'toolbar.refreshScheduleAria')}
         >
           <CalendarClock aria-hidden className={cn(p.busyKind === 'schedule' && 'animate-pulse')} />
-          <span className="hidden sm:inline">{p.busyKind === 'schedule' ? 'Checking…' : 'Refresh Schedule'}</span>
-          <span className="sr-only sm:hidden">Refresh Schedule</span>
+          <span className="hidden sm:inline">{p.busyKind === 'schedule' ? checking : refreshSchedule}</span>
+          <span className="sr-only sm:hidden">{refreshSchedule}</span>
         </Button>
         <Button
           variant="outline"
@@ -154,15 +159,18 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
           onClick={p.onRefreshScores}
           disabled={!!p.busyKind}
           className="bg-card"
-          aria-label="Refresh scores from official sources"
+          aria-label={translate(locale, 'toolbar.refreshScoresAria')}
         >
           <RefreshCw aria-hidden className={cn(p.busyKind === 'scores' && 'animate-spin')} />
-          <span className="hidden sm:inline">{p.busyKind === 'scores' ? 'Checking…' : 'Refresh Scores'}</span>
-          <span className="sr-only sm:hidden">Refresh Scores</span>
+          <span className="hidden sm:inline">{p.busyKind === 'scores' ? checking : refreshScores}</span>
+          <span className="sr-only sm:hidden">{refreshScores}</span>
           {p.pendingCount > 0 && !p.busyKind && (
             <span
               className="flex min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-4 text-white"
-              title={`${p.pendingCount} finished ${p.pendingCount === 1 ? 'match' : 'matches'} without a score`}
+              title={translate(locale, 'toolbar.pendingTooltip', {
+                count: p.pendingCount,
+                noun: translate(locale, p.pendingCount === 1 ? 'common.match' : 'common.matches').toLowerCase(),
+              })}
             >
               {p.pendingCount}
             </span>
@@ -170,20 +178,20 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button size="sm" />}>
-            <Download aria-hidden /> Export
+            <Download aria-hidden /> {translate(locale, 'toolbar.export')}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onClick={p.onPrint}>
-              <Printer aria-hidden /> Print calendar
+              <Printer aria-hidden /> {translate(locale, 'toolbar.printCalendar')}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={p.onPrint}>
-              <FileDown aria-hidden /> Save as PDF
+              <FileDown aria-hidden /> {translate(locale, 'toolbar.saveAsPdf')}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={p.onCSV}>
-              <FileSpreadsheet aria-hidden /> Export CSV
+              <FileSpreadsheet aria-hidden /> {translate(locale, 'toolbar.exportCsv')}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={p.onICS}>
-              <CalendarDays aria-hidden /> Download .ics
+              <CalendarDays aria-hidden /> {translate(locale, 'toolbar.downloadIcs')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

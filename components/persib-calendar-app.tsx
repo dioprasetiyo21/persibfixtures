@@ -7,6 +7,7 @@ import { Calendar } from '@/components/calendar'
 import { CalendarToolbar } from '@/components/calendar-toolbar'
 import { CompetitionFilter } from '@/components/competition-filter'
 import { DashboardStats } from '@/components/dashboard-stats'
+import { useLanguage } from '@/components/language-provider'
 import { MatchDetailsModal } from '@/components/match-details-modal'
 import { MatchList } from '@/components/match-list'
 import { SiteHeader } from '@/components/site-header'
@@ -21,15 +22,19 @@ import {
   isUpcoming,
   matchesQuery,
   monthKey,
+  resultCounts,
   seasonMonths,
   sortFixtures,
   todayKeyWIB,
 } from '@/lib/fixtures'
+import { localizeKnownText, translate } from '@/lib/i18n'
 import type { CompetitionId, Fixture, ViewMode } from '@/lib/types'
 
 export function PersibCalendarApp() {
+  const { locale } = useLanguage()
   const { data, error, isLoading, mutate } = useFixtures()
   const sync = useSync({
+    locale,
     onCommitted: async () => {
       await mutate()
     },
@@ -50,8 +55,12 @@ export function PersibCalendarApp() {
 
   const all = useMemo(() => sortFixtures(data?.fixtures ?? []), [data])
   const filtered = useMemo(
-    () => all.filter((f) => (competition === 'ALL' || f.competition === competition) && matchesQuery(f, query)),
-    [all, competition, query],
+    () =>
+      all.filter(
+        (f) =>
+          (competition === 'ALL' || f.competition === competition) && matchesQuery(f, query, locale),
+      ),
+    [all, competition, locale, query],
   )
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
@@ -71,16 +80,7 @@ export function PersibCalendarApp() {
   const pendingCount = all.filter((f) => isAwaitingResult(f)).length
   const nextFive = upcoming.filter((f) => f.date).slice(0, 5)
   const next = nextFive[0] ?? null
-  const record = completed.reduce(
-    (r, f) => {
-      if (!f.score) return r
-      if (f.score.persib > f.score.opponent) r.w++
-      else if (f.score.persib < f.score.opponent) r.l++
-      else r.d++
-      return r
-    },
-    { w: 0, d: 0, l: 0 },
-  )
+  const record = resultCounts(completed)
 
   async function handleRefresh() {
     await sync.start('scores')
@@ -92,7 +92,9 @@ export function PersibCalendarApp() {
 
   function scrollToMonth(m: string) {
     requestAnimationFrame(() => {
-      document.getElementById(`month-${m}`)?.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'center' })
+      document
+        .getElementById(`month-${m}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'center' })
     })
   }
 
@@ -127,12 +129,19 @@ export function PersibCalendarApp() {
 
       <main className="mx-auto flex max-w-[1600px] flex-col gap-6 px-4 py-6 md:px-6">
         {error ? (
-          <div role="alert" className="flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-10 text-center dark:border-red-500/30 dark:bg-red-500/10">
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-10 text-center dark:border-red-500/30 dark:bg-red-500/10"
+          >
             <AlertTriangle className="size-8 text-red-600 dark:text-red-400" aria-hidden />
-            <p className="font-semibold text-red-900 dark:text-red-200">Could not load fixtures</p>
-            <p className="text-sm text-red-800/80 dark:text-red-200/80">{error.message}</p>
+            <p className="font-semibold text-red-900 dark:text-red-200">
+              {translate(locale, 'errors.couldNotLoadFixtures')}
+            </p>
+            <p className="text-sm text-red-800/80 dark:text-red-200/80">
+              {localizeKnownText(locale, error.message)}
+            </p>
             <Button variant="outline" size="sm" onClick={() => mutate()}>
-              <RotateCw aria-hidden /> Try again
+              <RotateCw aria-hidden /> {translate(locale, 'common.retry')}
             </Button>
           </div>
         ) : isLoading || !data ? (
@@ -149,7 +158,10 @@ export function PersibCalendarApp() {
             />
             <UpcomingStrip fixtures={nextFive} onSelect={setSelected} />
 
-            <section aria-label="Season calendar" className="flex flex-col gap-3">
+            <section
+              aria-label={translate(locale, 'nav.seasonCalendar')}
+              className="flex flex-col gap-3"
+            >
               <div className="no-print sticky top-0 z-20 -mx-4 flex flex-col gap-2.5 border-b border-border bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
                 <CalendarToolbar
                   view={view}
@@ -161,8 +173,8 @@ export function PersibCalendarApp() {
                   query={query}
                   onQueryChange={setQuery}
                   onPrint={() => window.print()}
-                  onCSV={() => exportCSV(filtered)}
-                  onICS={() => exportICS(filtered)}
+                  onCSV={() => exportCSV(filtered, locale)}
+                  onICS={() => exportICS(filtered, 'persib-2026-27.ics', locale)}
                   onRefreshSchedule={() => startSync('schedule')}
                   onRefreshScores={() => startSync('scores')}
                   busyKind={sync.busyKind}
@@ -172,9 +184,15 @@ export function PersibCalendarApp() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                All kickoff times in WIB (UTC+7). <span className="font-semibold">*</span> provisional kickoff awaiting official confirmation.
-                Striped cells are knockout fixtures that depend on qualification.
-                {hasFilters && ` Showing ${filtered.length} of ${all.length} matches.`}
+                {translate(locale, 'calendar.allKickoffNote')}{' '}
+                <span className="font-semibold">*</span>{' '}
+                {translate(locale, 'calendar.provisionalKickoffNote')}{' '}
+                {translate(locale, 'calendar.knockoutNote')}
+                {hasFilters &&
+                  ` ${translate(locale, 'calendar.showingFilter', {
+                    shown: filtered.length,
+                    total: all.length,
+                  })}`}
               </p>
               <p role="status" aria-live="polite" className="-mt-1 text-xs text-muted-foreground">
                 {sync.message ? (
@@ -188,7 +206,12 @@ export function PersibCalendarApp() {
                     }
                   >
                     {sync.message}
-                    {sync.detail && <span className="font-normal text-red-700 dark:text-red-300"> · {sync.detail}</span>}
+                    {sync.detail && (
+                      <span className="font-normal text-red-700 dark:text-red-300">
+                        {' '}
+                        · {sync.detail}
+                      </span>
+                    )}
                     {sync.result?.commit && (
                       <>
                         {' '}
@@ -198,13 +221,18 @@ export function PersibCalendarApp() {
                           rel="noreferrer"
                           className="underline underline-offset-2"
                         >
-                          View commit {sync.result.commit.sha.slice(0, 7)}
+                          {translate(locale, 'notices.viewCommit', {
+                            sha: sync.result.commit.sha.slice(0, 7),
+                          })}
                         </a>
                       </>
                     )}
                     {sync.phase === 'success' && !!sync.result?.warnings?.length && (
                       <span className="block font-normal text-amber-700 dark:text-amber-300">
-                        Warnings: {sync.result.warnings.join(' · ')}
+                        {translate(locale, 'notices.warnings')}{' '}
+                        {sync.result.warnings
+                          .map((warning) => localizeKnownText(locale, warning))
+                          .join(' · ')}
                       </span>
                     )}
                     {sync.phase === 'error' && (
@@ -214,7 +242,7 @@ export function PersibCalendarApp() {
                         className="ml-2 underline underline-offset-2"
                         disabled={sync.isBusy}
                       >
-                        Try again
+                        {translate(locale, 'common.retry')}
                       </button>
                     )}
                     {sync.phase === 'success' && (
@@ -223,28 +251,52 @@ export function PersibCalendarApp() {
                         onClick={sync.dismiss}
                         className="ml-2 font-normal underline underline-offset-2"
                       >
-                        Dismiss
+                        {translate(locale, 'common.dismiss')}
                       </button>
                     )}
                   </span>
                 ) : pendingCount > 0 ? (
-                  `${pendingCount} finished ${pendingCount === 1 ? 'match has' : 'matches have'} no score yet. Use Refresh Scores to check for results.`
+                  translate(
+                    locale,
+                    pendingCount === 1 ? 'notices.pendingScore' : 'notices.pendingScorePlural',
+                    {
+                      count: pendingCount,
+                      noun: translate(
+                        locale,
+                        pendingCount === 1 ? 'common.match' : 'common.matches',
+                      ).toLowerCase(),
+                    },
+                  )
                 ) : (
-                  'Scores update automatically while a match is in progress.'
+                  translate(locale, 'notices.autoScores')
                 )}
                 {data?.scores?.error && (
-                  <span className="font-semibold text-amber-700 dark:text-amber-300"> · live score overlay unavailable: {data.scores.error}</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-300">
+                    {' '}
+                    ·{' '}
+                    {translate(locale, 'notices.liveScoreOverlayUnavailable', {
+                      error: data.scores.error,
+                    })}
+                  </span>
                 )}
                 {data?.datasetError && (
                   <span className="font-semibold text-amber-700 dark:text-amber-300">
                     {' '}
-                    · using bundled fixture data ({data.datasetError})
+                    ·{' '}
+                    {translate(locale, 'notices.bundledData', {
+                      error: data.datasetError,
+                    })}
                   </span>
                 )}
               </p>
 
               {filtered.length === 0 ? (
-                <EmptyState onReset={() => { setCompetition('ALL'); setQuery('') }} />
+                <EmptyState
+                  onReset={() => {
+                    setCompetition('ALL')
+                    setQuery('')
+                  }}
+                />
               ) : view === 'season' || view === 'month' ? (
                 <>
                   <Calendar
@@ -258,24 +310,32 @@ export function PersibCalendarApp() {
                   {undated.length > 0 && (
                     <div className="mt-2">
                       <h3 className="mb-2 font-display text-lg font-bold uppercase tracking-wide text-brand">
-                        Date to be announced
+                        {translate(locale, 'common.dateTba')}
                       </h3>
                       <MatchList fixtures={undated} onSelect={setSelected} />
                     </div>
                   )}
                 </>
               ) : listFixtures.length === 0 ? (
-                <EmptyState onReset={() => { setCompetition('ALL'); setQuery('') }} />
+                <EmptyState
+                  onReset={() => {
+                    setCompetition('ALL')
+                    setQuery('')
+                  }}
+                />
               ) : (
                 <MatchList fixtures={listFixtures} onSelect={setSelected} />
               )}
             </section>
 
             <footer className="border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
-              <p>{data.meta.notes}</p>
+              <p>{localizeKnownText(locale, data.meta.notes ?? '')}</p>
               <p className="mt-1">
-                Fixture data lives in <code className="rounded bg-muted px-1">data/fixtures.json</code> and can be synced from a remote JSON source via{' '}
-                <code className="rounded bg-muted px-1">FIXTURES_SOURCE_URL</code>. Not affiliated with PT Persib Bandung Bermartabat.
+                {translate(locale, 'footer.dataPrefix')}{' '}
+                <code className="rounded bg-muted px-1">data/fixtures.json</code>{' '}
+                {translate(locale, 'footer.dataSuffix')}{' '}
+                <code className="rounded bg-muted px-1">FIXTURES_SOURCE_URL</code>.{' '}
+                {translate(locale, 'footer.disclaimer')}
               </p>
             </footer>
           </>
@@ -296,8 +356,13 @@ export function PersibCalendarApp() {
 }
 
 function LoadingState() {
+  const { locale } = useLanguage()
   return (
-    <div aria-busy="true" aria-label="Loading fixtures" className="flex flex-col gap-6">
+    <div
+      aria-busy="true"
+      aria-label={translate(locale, 'loading.fixtures')}
+      className="flex flex-col gap-6"
+    >
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />
@@ -313,13 +378,14 @@ function LoadingState() {
 }
 
 function EmptyState({ onReset }: { onReset: () => void }) {
+  const { locale } = useLanguage()
   return (
     <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card p-12 text-center">
       <CalendarX2 className="size-8 text-muted-foreground" aria-hidden />
-      <p className="font-semibold">No matches found</p>
-      <p className="text-sm text-muted-foreground">Try a different competition or search term.</p>
+      <p className="font-semibold">{translate(locale, 'empty.noMatchesFound')}</p>
+      <p className="text-sm text-muted-foreground">{translate(locale, 'empty.tryDifferent')}</p>
       <Button variant="outline" size="sm" onClick={onReset}>
-        Reset filters
+        {translate(locale, 'empty.resetFilters')}
       </Button>
     </div>
   )

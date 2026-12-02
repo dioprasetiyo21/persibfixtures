@@ -4,7 +4,9 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
+import { useLanguage } from "@/components/language-provider"
 import { Button } from "@/components/ui/button"
+import { translate } from "@/lib/i18n"
 import { XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -39,6 +41,7 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  const { locale } = useLanguage()
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -64,7 +67,7 @@ function DialogContent({
           >
             <XIcon
             />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{translate(locale, 'common.close')}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>

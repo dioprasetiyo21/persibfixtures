@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getDictionary, localizeKnownText, translate, type Locale } from '@/lib/i18n'
 import type { HighlightSelection } from '@/lib/highlights/types'
 import type { SyncConfirmResult, SyncKind, SyncPreview } from '@/lib/sync/types'
 
@@ -16,6 +17,11 @@ export const SYNC_MESSAGES = {
   failed: 'Refresh failed. Existing fixture data remains unchanged.',
 } as const
 
+export function syncMessages(locale: Locale = 'en') {
+  return getDictionary(locale).sync.messages
+}
+
+type SyncMessageKey = keyof ReturnType<typeof syncMessages>
 export type SyncPhase = 'idle' | 'loading' | 'preview' | 'committing' | 'success' | 'error'
 
 export interface SyncState {
@@ -25,10 +31,10 @@ export interface SyncState {
   /** Opaque, signed confirmation token from the preview response. */
   token: string | null
   result: SyncConfirmResult | null
-  /** Exact status message shown to the user. */
-  message: string | null
-  /** Technical reason for a failure, shown below the status message. */
-  detail: string | null
+  /** Stable key; the displayed text is derived from the active locale at render. */
+  messageKey: SyncMessageKey | null
+  /** Canonical English source for the technical reason, localized at render. */
+  detailCanon: string | null
   authRequired: boolean
 }
 
@@ -38,33 +44,53 @@ const INITIAL: SyncState = {
   preview: null,
   token: null,
   result: null,
-  message: null,
-  detail: null,
+  messageKey: null,
+  detailCanon: null,
   authRequired: false,
 }
 
-function readError(body: unknown, status: number): { detail: string; authRequired: boolean } {
+/** Server and network errors are canonical English; known phrases are reversible. */
+function canonicalStoredMessage(message: string): string {
+  return localizeKnownText('en', message)
+}
+
+function readError(body: unknown, status: number): {
+  detailCanon: string
+  authRequired: boolean
+} {
   const payload = body as { error?: unknown; authRequired?: unknown } | null
-  const detail =
+  const detailCanon =
     typeof payload?.error === 'string' && payload.error.trim()
-      ? payload.error
-      : `Request failed with HTTP ${status}`
-  return { detail, authRequired: payload?.authRequired === true }
+      ? canonicalStoredMessage(payload.error)
+      : translate('en', 'errors.requestFailed', { status })
+  return { detailCanon, authRequired: payload?.authRequired === true }
 }
 
 /** Partial success is driven by failed files, never by non-fatal search warnings. */
-export function statusMessageForResult(result: SyncConfirmResult): string {
+export function statusMessageForResult(
+  result: SyncConfirmResult,
+  locale: Locale = 'en',
+): string {
+  const messages = syncMessages(locale)
   const hasFailedFile = result.files?.some((file) => file.action === 'failed') ?? false
-  if (hasFailedFile) return SYNC_MESSAGES.partial
-  if (result.committed) return SYNC_MESSAGES.committed
-  return result.message || SYNC_MESSAGES.upToDate
+  if (hasFailedFile) return messages.partial
+  if (result.committed) return messages.committed
+  if (result.message?.trim()) {
+    return localizeKnownText(locale, canonicalStoredMessage(result.message))
+  }
+  return messages.upToDate
 }
 
-export function useSync(options: { onCommitted?: () => void | Promise<unknown> } = {}) {
+export function useSync(options: {
+  onCommitted?: () => void | Promise<unknown>
+  locale?: Locale
+} = {}) {
+  const locale = options.locale ?? 'en'
+  const messages = useMemo(() => syncMessages(locale), [locale])
   const [state, setState] = useState<SyncState>(INITIAL)
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
   const [authOpen, setAuthOpen] = useState(false)
-  const [authMessage, setAuthMessage] = useState<string | null>(null)
+  const [authMessageCanon, setAuthMessageCanon] = useState<string | null>(null)
   const [authSubmitting, setAuthSubmitting] = useState(false)
   const busy = useRef(false)
   const lastKind = useRef<SyncKind>('schedule')
@@ -95,12 +121,13 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
     lastKind.current = kind
     tokenRef.current = null
     setAuthOpen(false)
+    setAuthMessageCanon(null)
 
     setState({
       ...INITIAL,
       kind,
       phase: 'loading',
-      message: SYNC_MESSAGES.checking,
+      messageKey: 'checking',
     })
 
     try {
@@ -111,18 +138,18 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
       const body = (await res.json().catch(() => null)) as unknown
 
       if (!res.ok) {
-        const { detail, authRequired } = readError(body, res.status)
+        const { detailCanon, authRequired } = readError(body, res.status)
         if (authRequired) {
           setAuthenticated(false)
           setAuthOpen(true)
-          setAuthMessage(detail)
+          setAuthMessageCanon(detailCanon)
         }
         setState({
           ...INITIAL,
           kind,
           phase: 'error',
-          message: SYNC_MESSAGES.failed,
-          detail,
+          messageKey: 'failed',
+          detailCanon,
           authRequired,
         })
         return
@@ -141,7 +168,7 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
           kind,
           phase: 'success',
           preview,
-          message: SYNC_MESSAGES.upToDate,
+          messageKey: 'upToDate',
         })
         return
       }
@@ -152,7 +179,7 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
         phase: 'preview',
         preview,
         token: preview.token,
-        message: SYNC_MESSAGES.preview,
+        messageKey: 'preview',
       })
       tokenRef.current = preview.token
     } catch (error) {
@@ -160,8 +187,10 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
         ...INITIAL,
         kind,
         phase: 'error',
-        message: SYNC_MESSAGES.failed,
-        detail: error instanceof Error ? error.message : 'Network request failed',
+        messageKey: 'failed',
+        detailCanon: error instanceof Error
+          ? canonicalStoredMessage(error.message)
+          : translate('en', 'errors.networkRequestFailed'),
         authRequired: false,
       })
     } finally {
@@ -176,8 +205,8 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
     setState((current) => ({
       ...current,
       phase: 'committing',
-      message: SYNC_MESSAGES.committing,
-      detail: null,
+      messageKey: 'committing',
+      detailCanon: null,
     }))
 
     try {
@@ -190,19 +219,19 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
       const body = (await res.json().catch(() => null)) as unknown
 
       if (!res.ok) {
-        const { detail, authRequired } = readError(body, res.status)
+        const { detailCanon, authRequired } = readError(body, res.status)
         tokenRef.current = null
         if (authRequired) {
           setAuthenticated(false)
           setAuthOpen(true)
-          setAuthMessage(detail)
+          setAuthMessageCanon(detailCanon)
         }
         setState({
           ...INITIAL,
           kind: lastKind.current,
           phase: 'error',
-          message: SYNC_MESSAGES.failed,
-          detail,
+          messageKey: 'failed',
+          detailCanon,
           authRequired,
         })
         return
@@ -215,7 +244,7 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
         kind: lastKind.current,
         phase: 'success',
         result,
-        message: statusMessageForResult(result),
+        messageKey: result.committed ? 'committed' : 'upToDate',
       })
 
       if (result.committed) {
@@ -231,8 +260,10 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
         ...INITIAL,
         kind: lastKind.current,
         phase: 'error',
-        message: SYNC_MESSAGES.failed,
-        detail: error instanceof Error ? error.message : 'Network request failed',
+        messageKey: 'failed',
+        detailCanon: error instanceof Error
+          ? canonicalStoredMessage(error.message)
+          : translate('en', 'errors.networkRequestFailed'),
         authRequired: false,
       })
     } finally {
@@ -247,7 +278,7 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
       ...INITIAL,
       kind: lastKind.current,
       phase: 'success',
-      message: SYNC_MESSAGES.cancelled,
+      messageKey: 'cancelled',
     })
   }, [])
 
@@ -260,6 +291,7 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
     if (busy.current) return
     tokenRef.current = null
     setAuthOpen(false)
+    setAuthMessageCanon(null)
     setState(INITIAL)
   }, [])
 
@@ -267,12 +299,11 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
   const login = useCallback(async (password: string): Promise<boolean> => {
     if (authSubmitting) return false
     setAuthSubmitting(true)
-    setAuthMessage(null)
+    setAuthMessageCanon(null)
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        cache: 'no-store',
         body: JSON.stringify({ password }),
       })
       const body = (await res.json().catch(() => null)) as {
@@ -280,19 +311,23 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
         authenticated?: unknown
       } | null
       if (!res.ok) {
-        const message =
+        const messageCanon =
           typeof body?.error === 'string' && body.error.trim()
-            ? body.error
-            : `Sign-in failed with HTTP ${res.status}`
-        setAuthMessage(message)
+            ? canonicalStoredMessage(body.error)
+            : translate('en', 'errors.signInFailed', { status: res.status })
+        setAuthMessageCanon(messageCanon)
         return false
       }
       setAuthenticated(body?.authenticated === true)
       setAuthOpen(false)
-      setAuthMessage(null)
+      setAuthMessageCanon(null)
       return true
     } catch (error) {
-      setAuthMessage(error instanceof Error ? error.message : 'Network request failed')
+      setAuthMessageCanon(
+        error instanceof Error
+          ? canonicalStoredMessage(error.message)
+          : translate('en', 'errors.networkRequestFailed'),
+      )
       return false
     } finally {
       setAuthSubmitting(false)
@@ -309,19 +344,28 @@ export function useSync(options: { onCommitted?: () => void | Promise<unknown> }
     tokenRef.current = null
     setAuthenticated(false)
     setAuthOpen(false)
-    setAuthMessage(null)
+    setAuthMessageCanon(null)
     setState(INITIAL)
   }, [])
 
   const isBusy = state.phase === 'loading' || state.phase === 'committing'
+  const message = state.result
+    ? statusMessageForResult(state.result, locale)
+    : state.messageKey
+      ? messages[state.messageKey]
+      : null
+  const detail = state.detailCanon ? localizeKnownText(locale, state.detailCanon) : null
+  const authMessage = authMessageCanon ? localizeKnownText(locale, authMessageCanon) : null
 
   return {
     ...state,
+    message,
+    detail,
+    authMessage,
     isBusy,
     busyKind: isBusy ? state.kind : null,
     authenticated,
     authOpen,
-    authMessage,
     authSubmitting,
     start,
     confirm,

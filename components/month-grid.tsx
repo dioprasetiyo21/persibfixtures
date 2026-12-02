@@ -1,5 +1,9 @@
+'use client'
+
+import { useLanguage } from '@/components/language-provider'
 import { MatchCard } from '@/components/match-card'
-import { monthLabel, monthMatrix, WEEKDAYS } from '@/lib/fixtures'
+import { monthLabel, monthMatrix, summarizeMonthResults } from '@/lib/fixtures'
+import { resultLetter, translate } from '@/lib/i18n'
 import type { Fixture } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -20,44 +24,94 @@ export function MonthGrid({
   size = 'compact',
   highlighted,
 }: MonthGridProps) {
+  const { locale } = useLanguage()
   const rows = monthMatrix(monthKey)
   const large = size === 'large'
   const count = [...fixturesByDate.entries()]
     .filter(([d]) => d.startsWith(monthKey))
     .reduce((n, [, l]) => n + l.length, 0)
+  const results = summarizeMonthResults(fixturesByDate, monthKey)
   const lastUsedRow = rows.reduce((last, r, i) => (r.some(Boolean) ? i : last), 0)
+  const resultItems = [
+    {
+      code: 'W' as const,
+      value: results.w,
+      tone: 'text-emerald-300 dark:text-emerald-200/80',
+      bg: 'bg-emerald-400/10 dark:bg-emerald-400/[0.08]',
+    },
+    {
+      code: 'D' as const,
+      value: results.d,
+      tone: 'text-amber-300 dark:text-amber-200/80',
+      bg: 'bg-amber-400/10 dark:bg-amber-400/[0.08]',
+    },
+    {
+      code: 'L' as const,
+      value: results.l,
+      tone: 'text-red-300 dark:text-rose-200/80',
+      bg: 'bg-red-400/10 dark:bg-rose-400/[0.08]',
+    },
+  ]
 
   return (
     <section
       id={`month-${monthKey}`}
-      aria-label={monthLabel(monthKey)}
+      aria-label={monthLabel(monthKey, 'long', locale)}
       className={cn(
         'scroll-mt-40 overflow-hidden rounded-md border border-navy bg-card shadow-[0_1px_2px_rgba(10,35,80,0.08),0_4px_16px_-8px_rgba(10,35,80,0.25)] transition-shadow',
         highlighted && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
       )}
     >
-      <header className="flex items-center justify-between bg-navy px-3 py-1.5 text-white">
-        <h2 className={cn('font-display font-bold tracking-wide', large ? 'text-2xl' : 'text-base')}>
-          {monthLabel(monthKey)}
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-3 py-1.5 text-white">
+        <h2
+          className={cn(
+            'font-display font-bold uppercase tracking-wide',
+            large ? 'text-2xl' : 'text-base',
+          )}
+        >
+          {monthLabel(monthKey, 'long', locale)}
         </h2>
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
-          {count} {count === 1 ? 'match' : 'matches'}
-        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
+            {count} {translate(locale, count === 1 ? 'common.match' : 'common.matches').toLowerCase()}
+          </span>
+          <span
+            className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider"
+            aria-label={translate(locale, 'calendar.resultsAria', {
+              w: results.w,
+              d: results.d,
+              l: results.l,
+            })}
+          >
+            {resultItems.map((item) => (
+              <span
+                key={item.code}
+                className={cn(
+                  'inline-flex items-center rounded-sm px-1.5 py-0.5 tabular-nums',
+                  item.bg,
+                  item.tone,
+                )}
+              >
+                {resultLetter(locale, item.code)} {item.value}
+              </span>
+            ))}
+          </span>
+        </div>
       </header>
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="bg-navy-2">
-            {WEEKDAYS.map((d) => (
+            {['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => (
               <th
-                key={d}
+                key={day}
                 scope="col"
                 className={cn(
                   'border-x border-white/15 py-0.5 text-center font-bold tracking-widest text-white',
                   large ? 'text-xs' : 'text-[9px]',
-                  (d === 'SAT' || d === 'SUN') && 'text-white/90',
+                  (day === 'sat' || day === 'sun') && 'text-white/90',
                 )}
               >
-                {d}
+                {translate(locale, `weekdays.${day}`)}
               </th>
             ))}
           </tr>
@@ -88,7 +142,7 @@ export function MonthGrid({
                         )}
                       >
                         {day}
-                        {isToday && <span className="sr-only"> (today)</span>}
+                        {isToday && <span className="sr-only">{translate(locale, 'calendar.todaySr')}</span>}
                       </span>
                     )}
                     {list.length === 1 && (

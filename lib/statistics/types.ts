@@ -22,7 +22,7 @@ export type StatValue = number | null
 export interface StatRow {
   /** Canonical key shared across every source. */
   key: string
-  /** Indonesian display label. */
+  /** Canonical English display label; the UI translates it via `key`. */
   label: string
   group: StatGroupId
   /** True when the value is a percentage (0–100). */

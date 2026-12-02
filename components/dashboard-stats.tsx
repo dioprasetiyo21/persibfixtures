@@ -1,5 +1,9 @@
+'use client'
+
 import { Countdown } from '@/components/countdown'
+import { useLanguage } from '@/components/language-provider'
 import { kickoffDate } from '@/lib/fixtures'
+import { resultLetter, translate } from '@/lib/i18n'
 import type { Fixture } from '@/lib/types'
 
 interface DashboardStatsProps {
@@ -22,17 +26,40 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
 }
 
 export function DashboardStats({ total, upcoming, completed, competitions, record, next }: DashboardStatsProps) {
+  const { locale } = useLanguage()
+  const hint = [
+    `${resultLetter(locale, 'W')}${record.w}`,
+    `${resultLetter(locale, 'D')}${record.d}`,
+    `${resultLetter(locale, 'L')}${record.l}`,
+  ].join(' · ')
+
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-      <Stat label="Total matches" value={total} hint="Incl. provisional knockouts" />
-      <Stat label="Upcoming" value={upcoming} hint="Scheduled & TBA" />
-      <Stat label="Completed" value={completed} hint={`W${record.w} · D${record.d} · L${record.l}`} />
-      <Stat label="Competitions" value={competitions} hint="Active this season" />
+      <Stat
+        label={translate(locale, 'dashboard.totalMatches')}
+        value={total}
+        hint={translate(locale, 'dashboard.inclProvisional')}
+      />
+      <Stat
+        label={translate(locale, 'dashboard.upcoming')}
+        value={upcoming}
+        hint={translate(locale, 'dashboard.scheduledAndTba')}
+      />
+      <Stat label={translate(locale, 'dashboard.completed')} value={completed} hint={hint} />
+      <Stat
+        label={translate(locale, 'dashboard.competitions')}
+        value={competitions}
+        hint={translate(locale, 'dashboard.activeThisSeason')}
+      />
       <div className="col-span-2 flex flex-col justify-between gap-1 rounded-lg bg-navy px-4 py-3 text-white shadow-sm ring-1 ring-inset ring-white/10 md:col-span-2 lg:col-span-1">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">Next match in</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
+          {translate(locale, 'dashboard.nextMatchIn')}
+        </span>
         <Countdown target={next ? kickoffDate(next) : null} />
         <span className="truncate text-xs text-white/70">
-          {next ? `vs ${next.opponent}${next.kickoff ? '' : ' · kickoff TBA'}` : 'No upcoming match'}
+          {next
+            ? `${translate(locale, 'common.vs')} ${next.opponent}${next.kickoff ? '' : ` · ${translate(locale, 'common.kickoffTba')}`}`
+            : translate(locale, 'common.noUpcomingMatch')}
         </span>
       </div>
     </div>

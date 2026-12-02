@@ -45,10 +45,10 @@ async function requestStatistics(fixtureId: string): Promise<MatchStatistics> {
   const res = await fetch(statisticsKey(fixtureId), { headers: { Accept: 'application/json' } })
   const body = (await res.json().catch(() => null)) as (MatchStatistics & { error?: string }) | null
   if (!res.ok) {
-    throw new Error(body?.error ?? `Gagal memuat statistik (${res.status})`)
+    throw new Error(body?.error ?? `Failed to load statistics (${res.status})`)
   }
   if (!body || typeof body !== 'object' || !('state' in body)) {
-    throw new Error('Respons statistik tidak valid.')
+    throw new Error('Invalid statistics response.')
   }
   return body
 }
@@ -130,7 +130,7 @@ export function useMatchStatistics(
 
   return {
     data: data ?? null,
-    error: error ? (error instanceof Error ? error.message : 'Gagal memuat statistik.') : null,
+    error: error ? (error instanceof Error ? error.message : 'Failed to load statistics.') : null,
     isLoading: enabled && key !== null && isLoading,
     isValidating,
     retry,

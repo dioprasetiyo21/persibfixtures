@@ -1,7 +1,11 @@
+'use client'
+
 import Image from 'next/image'
-import { cn } from '@/lib/utils'
+import { useLanguage } from '@/components/language-provider'
 import { teamInitials } from '@/lib/fixtures'
+import { translate } from '@/lib/i18n'
 import { teamLogo } from '@/lib/team-logos'
+import { cn } from '@/lib/utils'
 
 /** Bare club logo for dense calendar cells. Renders nothing when no logo file exists. */
 export function TeamLogo({ name, className }: { name: string; className?: string }) {
@@ -21,6 +25,7 @@ export function TeamLogo({ name, className }: { name: string; className?: string
 }
 
 export function TeamCrest({ name, className }: { name: string; className?: string }) {
+  const { locale } = useLanguage()
   const src = teamLogo(name)
   if (src) {
     return (
@@ -32,7 +37,7 @@ export function TeamCrest({ name, className }: { name: string; className?: strin
       >
         <Image
           src={src}
-          alt={`${name} crest`}
+          alt={`${name} ${translate(locale, 'common.crest')}`}
           width={64}
           height={64}
           className="h-full w-full object-contain"
@@ -43,7 +48,11 @@ export function TeamCrest({ name, className }: { name: string; className?: strin
   return (
     <div
       role="img"
-      aria-label={name === 'TBD' ? 'Opponent to be decided' : `${name} (club crest placeholder)`}
+      aria-label={
+        name === 'TBD'
+          ? translate(locale, 'common.opponentTbd')
+          : `${name} (${translate(locale, 'common.crestPlaceholder')})`
+      }
       className={cn(
         'flex size-16 items-center justify-center rounded-full border-2 border-border bg-muted font-display text-lg font-bold tracking-wide text-muted-foreground shadow-sm',
         className,

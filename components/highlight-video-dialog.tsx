@@ -1,6 +1,7 @@
 'use client'
 
 import { ExternalLink } from 'lucide-react'
+import { useLanguage } from '@/components/language-provider'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -9,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { translate } from '@/lib/i18n'
 import type { PublicHighlight } from '@/lib/highlights/types'
 
 /**
@@ -24,6 +26,7 @@ export function HighlightVideoDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { locale } = useLanguage()
   return (
     <Dialog open={open && !!highlight} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-3xl">
@@ -34,7 +37,7 @@ export function HighlightVideoDialog({
                 {highlight.title}
               </DialogTitle>
               <DialogDescription>
-                Match highlights · {highlight.channel}
+                {translate(locale, 'highlights.matchHighlights')} · {highlight.channel}
               </DialogDescription>
             </DialogHeader>
 
@@ -42,7 +45,7 @@ export function HighlightVideoDialog({
               <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
                 <iframe
                   src={highlight.embedUrl}
-                  title={`YouTube highlight: ${highlight.title}`}
+                  title={translate(locale, 'highlights.iframeTitle', { title: highlight.title })}
                   className="absolute inset-0 size-full border-0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
@@ -51,8 +54,7 @@ export function HighlightVideoDialog({
               </div>
 
               <p className="mt-3 text-xs text-muted-foreground">
-                If the video cannot be played here, your browser or network may be blocking embedded YouTube
-                players. Open it directly on YouTube instead.
+                {translate(locale, 'highlights.videoUnavailable')}
               </p>
 
               <div className="mt-3 flex flex-wrap gap-2">
@@ -63,10 +65,10 @@ export function HighlightVideoDialog({
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-sm font-medium hover:bg-muted"
                 >
                   <ExternalLink aria-hidden />
-                  Watch on YouTube
+                  {translate(locale, 'highlights.watchOnYoutube')}
                 </a>
                 <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                  Close
+                  {translate(locale, 'common.close')}
                 </Button>
               </div>
             </div>

@@ -1,12 +1,19 @@
 'use client'
 
 import { AlertTriangle, ExternalLink, Loader2, RotateCw } from 'lucide-react'
+import { useLanguage } from '@/components/language-provider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { TeamCrest } from '@/components/team-crest'
 import { useMatchStatistics } from '@/hooks/use-match-statistics'
 import { COMPETITION_MAP } from '@/lib/competitions'
 import { formatLongDate, homeAway, scoreline } from '@/lib/fixtures'
+import {
+  localizeKnownText,
+  statisticGroupLabel,
+  statisticRowLabel,
+  translate,
+} from '@/lib/i18n'
 import type { StatRow } from '@/lib/statistics/types'
 import type { Fixture } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -41,6 +48,7 @@ function StatComparison({
   homeColor: string
   awayColor: string
 }) {
+  const { locale } = useLanguage()
   const home = row.home
   const away = row.away
   const total = home !== null && away !== null ? home + away : 0
@@ -86,7 +94,7 @@ function StatComparison({
         </span>
       </div>
       <p className="mt-1 text-center text-[11px] font-medium leading-tight text-muted-foreground">
-        {row.label}
+        {statisticRowLabel(locale, row)}
       </p>
     </div>
   )
@@ -135,6 +143,7 @@ export function MatchStatisticsModal({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { locale } = useLanguage()
   const { data, error, isLoading, retry } = useMatchStatistics(fixture?.id ?? null, open)
 
   const comp = fixture ? COMPETITION_MAP[fixture.competition] : null
@@ -145,15 +154,15 @@ export function MatchStatisticsModal({
   const expected = fixture ? homeAway(fixture) : null
   // `home`/`away` are guaranteed by the API contract, but a malformed payload
   // must not be able to crash the whole calendar — fall back to fixture names.
-  const homeName = data?.home?.name ?? expected?.home ?? 'Home'
-  const awayName = data?.away?.name ?? expected?.away ?? 'Away'
+  const homeName = data?.home?.name ?? expected?.home ?? translate(locale, 'common.home')
+  const awayName = data?.away?.name ?? expected?.away ?? translate(locale, 'common.away')
 
   const homeScore = data?.home?.score ?? null
   const awayScore = data?.away?.score ?? null
   const score =
     homeScore !== null && awayScore !== null
       ? `${homeScore}–${awayScore}`
-      : (fixture ? scoreline(fixture) : null) ?? 'VS'
+      : (fixture ? scoreline(fixture) : null) ?? translate(locale, 'common.vs').toUpperCase()
 
   const state: LoadState = error
     ? 'error'
@@ -175,10 +184,12 @@ export function MatchStatisticsModal({
                 {comp.name}
               </p>
               <DialogTitle className="mt-0.5 font-display text-base font-bold uppercase tracking-wide sm:text-lg">
-                Statistik Pertandingan
+                {translate(locale, 'stats.title')}
               </DialogTitle>
               <DialogDescription className="sr-only">
-                Statistik pertandingan {fixture.round}
+                {translate(locale, 'match.matchDetails', {
+                  round: localizeKnownText(locale, fixture.round),
+                })}
               </DialogDescription>
 
               <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -189,7 +200,7 @@ export function MatchStatisticsModal({
                   </div>
                   {fixture.status === 'finished' && (
                     <span className="mt-1.5 rounded-full bg-black/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.15em]">
-                      Full time
+                      {translate(locale, 'stats.fullTime')}
                     </span>
                   )}
                 </div>
@@ -197,10 +208,10 @@ export function MatchStatisticsModal({
               </div>
 
               <p className="mt-2.5 text-center text-[11px] font-medium uppercase tracking-wider opacity-85">
-                {formatLongDate(fixture.date)}
+                {formatLongDate(fixture.date, locale)}
               </p>
               <p className="text-center text-[11px] font-semibold uppercase tracking-wider opacity-90">
-                {fixture.round}
+                {localizeKnownText(locale, fixture.round)}
               </p>
             </div>
 
@@ -209,7 +220,7 @@ export function MatchStatisticsModal({
                 <div className="space-y-4">
                   <p className="flex items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
                     <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                    Memuat statistik…
+                    {translate(locale, 'stats.loading')}
                   </p>
                   <StatisticsSkeleton />
                 </div>
@@ -218,9 +229,11 @@ export function MatchStatisticsModal({
               {state === 'unavailable' ? (
                 <div className="flex flex-col items-center gap-2 py-10 text-center">
                   <AlertTriangle className="size-5 text-muted-foreground" aria-hidden />
-                  <p className="text-sm font-medium">Statistik belum tersedia</p>
+                  <p className="text-sm font-medium">{translate(locale, 'stats.unavailable')}</p>
                   {data?.message ? (
-                    <p className="max-w-sm text-xs text-muted-foreground">{data.message}</p>
+                    <p className="max-w-sm text-xs text-muted-foreground">
+                      {localizeKnownText(locale, data.message)}
+                    </p>
                   ) : null}
                 </div>
               ) : null}
@@ -228,11 +241,13 @@ export function MatchStatisticsModal({
               {state === 'error' ? (
                 <div className="flex flex-col items-center gap-3 py-10 text-center">
                   <AlertTriangle className="size-5 text-destructive" aria-hidden />
-                  <p className="text-sm font-medium">Statistik gagal dimuat</p>
-                  <p className="max-w-sm text-xs text-muted-foreground">{error ?? data?.message}</p>
+                  <p className="text-sm font-medium">{translate(locale, 'stats.failed')}</p>
+                  <p className="max-w-sm text-xs text-muted-foreground">
+                    {localizeKnownText(locale, error ?? data?.message ?? '')}
+                  </p>
                   <Button variant="outline" size="sm" onClick={retry}>
                     <RotateCw aria-hidden />
-                    Coba lagi
+                    {translate(locale, 'stats.retry')}
                   </Button>
                 </div>
               ) : null}
@@ -246,7 +261,7 @@ export function MatchStatisticsModal({
                     >
                       <h3 className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                         <span className="size-1 rounded-full bg-current opacity-60" aria-hidden />
-                        {group.label}
+                        {statisticGroupLabel(locale, group.id)}
                       </h3>
                       <div className="space-y-3.5">
                         {group.rows.map((row) => (
@@ -272,18 +287,18 @@ export function MatchStatisticsModal({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-medium text-info underline-offset-2 hover:underline"
                 >
-                  Sumber resmi: {data.source.name}
+                  {translate(locale, 'stats.officialSource', { name: data.source.name })}
                   <ExternalLink className="size-3" aria-hidden />
                 </a>
               ) : (
                 <span className="text-xs text-muted-foreground">
-                  Statistik dikutip dari situs resmi kompetisi.
+                  {translate(locale, 'stats.citedFrom')}
                 </span>
               )}
               {state === 'error' ? (
                 <Button variant="ghost" size="sm" onClick={retry}>
                   <RotateCw aria-hidden />
-                  Muat ulang
+                  {translate(locale, 'stats.reload')}
                 </Button>
               ) : null}
             </div>

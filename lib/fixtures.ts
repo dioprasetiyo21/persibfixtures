@@ -1,4 +1,5 @@
 import { COMPETITION_MAP } from './competitions'
+import { t, type Locale } from './i18n'
 import type { Fixture } from './types'
 
 export const TZ = 'Asia/Jakarta'
@@ -34,11 +35,29 @@ export function seasonMonths(start: string, end: string): string[] {
   return months
 }
 
-export function monthLabel(key: string, style: 'long' | 'short' = 'long') {
-  const [y, m] = key.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, 1))
-    .toLocaleDateString('en-GB', { month: style, year: 'numeric', timeZone: 'UTC' })
-    .toUpperCase()
+const MONTH_NAMES = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+] as const
+const MONTH_SHORT = [
+  'jan', 'feb', 'mar', 'apr', 'mayShort', 'jun',
+  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+] as const
+
+export function monthLabel(
+  key: string,
+  style: 'long' | 'short' = 'long',
+  locale: Locale = 'en',
+) {
+  const [year, month] = key.split('-').map(Number)
+  if (!year || !month || month < 1 || month > 12) return key
+  const nameKey = style === 'long' ? MONTH_NAMES[month - 1] : MONTH_SHORT[month - 1]
+  return `${t(locale, `months.${nameKey}`)} ${year}`
+}
+
+/** Stable WEEKDAYS keys mapped to the active UI language. */
+export function weekdayLabels(locale: Locale = 'en'): string[] {
+  return WEEKDAYS.map((day) => t(locale, `weekdays.${day.toLowerCase()}`))
 }
 
 /** Monday-first grid of ISO date strings (null = padding cell), always 6 rows. */
@@ -59,6 +78,54 @@ export function monthMatrix(key: string): (string | null)[][] {
 
 export function isCompleted(f: Fixture) {
   return f.status === 'finished'
+}
+
+/** A result is usable only for a finished match with a real non-negative integer score. */
+export function hasValidScore(f: Fixture): boolean {
+  if (f.status !== 'finished' || !f.score) return false
+  const { persib, opponent } = f.score
+  return (
+    Number.isInteger(persib) &&
+    Number.isInteger(opponent) &&
+    persib >= 0 &&
+    opponent >= 0
+  )
+}
+
+export interface ResultCounts {
+  w: number
+  d: number
+  l: number
+  finished: number
+}
+
+/**
+ * Single source of truth for W/D/L. `finished` counts only fixtures that pass
+ * `hasValidScore`, so w + d + l === finished by construction.
+ */
+export function resultCounts(fixtures: Fixture[]): ResultCounts {
+  const counts: ResultCounts = { w: 0, d: 0, l: 0, finished: 0 }
+  for (const f of fixtures) {
+    if (!hasValidScore(f)) continue
+    counts.finished++
+    const outcome = resultOutcome(f)
+    if (outcome === 'W') counts.w++
+    else if (outcome === 'D') counts.d++
+    else if (outcome === 'L') counts.l++
+  }
+  return counts
+}
+
+/** Uses the same date-prefix grouping as MonthGrid, so totals cannot drift. */
+export function summarizeMonthResults(
+  fixturesByDate: Map<string, Fixture[]>,
+  month: string,
+): ResultCounts {
+  const monthFixtures: Fixture[] = []
+  for (const [date, fixtures] of fixturesByDate) {
+    if (date.startsWith(month)) monthFixtures.push(...fixtures)
+  }
+  return resultCounts(monthFixtures)
 }
 
 const MATCH_WINDOW_MS = 2.25 * 60 * 60 * 1000
@@ -93,10 +160,12 @@ export function needsScorePolling(list: Fixture[], now = new Date()) {
   })
 }
 
-export function statusLabel(f: Fixture, now = new Date()) {
-  if (isLive(f, now)) return 'In progress'
-  if (isAwaitingResult(f, now)) return 'Awaiting result'
-  return STATUS_LABEL[f.status]
+export function statusLabel(f: Fixture, now = new Date(), locale: Locale = 'en') {
+  if (isLive(f, now)) return t(locale, 'common.inProgress')
+  if (isAwaitingResult(f, now)) return t(locale, 'common.awaitingResult')
+  const key = f.status === 'tba' ? 'common.dateTba' : (`common.${f.status}` as const)
+  const translated = t(locale, key)
+  return translated === f.status ? STATUS_LABEL[f.status] : translated
 }
 
 export function isUpcoming(f: Fixture, now = new Date()) {
@@ -113,25 +182,31 @@ export function sortFixtures(list: Fixture[]) {
   })
 }
 
-export function formatLongDate(date: string | null) {
-  if (!date) return 'Date TBA'
-  return new Date(`${date}T12:00:00+07:00`).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: TZ,
-  })
+export function formatLongDate(date: string | null, locale: Locale = 'en') {
+  if (!date) return t(locale, 'common.dateTba')
+  return new Date(`${date}T12:00:00+07:00`).toLocaleDateString(
+    locale === 'id' ? 'id-ID' : 'en-GB',
+    {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: TZ,
+    },
+  )
 }
 
-export function formatShortDate(date: string | null) {
-  if (!date) return 'TBA'
-  return new Date(`${date}T12:00:00+07:00`).toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: TZ,
-  })
+export function formatShortDate(date: string | null, locale: Locale = 'en') {
+  if (!date) return t(locale, 'common.tba')
+  return new Date(`${date}T12:00:00+07:00`).toLocaleDateString(
+    locale === 'id' ? 'id-ID' : 'en-GB',
+    {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: TZ,
+    },
+  )
 }
 
 export function shortTeam(name: string) {
@@ -165,17 +240,19 @@ export function scoreline(f: Fixture) {
 }
 
 export function resultOutcome(f: Fixture): 'W' | 'D' | 'L' | null {
-  if (!f.score) return null
-  if (f.score.persib > f.score.opponent) return 'W'
-  if (f.score.persib < f.score.opponent) return 'L'
+  if (!hasValidScore(f)) return null
+  const { persib, opponent } = f.score!
+  if (persib > opponent) return 'W'
+  if (persib < opponent) return 'L'
   return 'D'
 }
 
-export function venueLabel(f: Fixture) {
+export function venueLabel(f: Fixture, locale: Locale = 'en') {
   if (f.stadium) return f.city ? `${f.stadium}, ${f.city}` : f.stadium
-  if (f.venueType === 'home') return 'Bandung · venue to be confirmed'
-  if (f.city) return `${f.city} · venue to be confirmed`
-  return 'Venue to be confirmed'
+  const suffix = t(locale, 'common.venueTba')
+  if (f.venueType === 'home') return `Bandung · ${suffix}`
+  if (f.city) return `${f.city} · ${suffix}`
+  return suffix
 }
 
 export const STATUS_LABEL: Record<Fixture['status'], string> = {
@@ -187,7 +264,7 @@ export const STATUS_LABEL: Record<Fixture['status'], string> = {
   cancelled: 'Cancelled',
 }
 
-export function matchesQuery(f: Fixture, q: string) {
+export function matchesQuery(f: Fixture, q: string, locale: Locale = 'en') {
   if (!q) return true
   const comp = COMPETITION_MAP[f.competition]
   const hay = [
@@ -198,7 +275,9 @@ export function matchesQuery(f: Fixture, q: string) {
     f.stadium ?? '',
     f.city ?? '',
     f.date ?? 'tba',
-    formatLongDate(f.date),
+    formatLongDate(f.date, locale),
+    statusLabel(f, new Date(), locale),
+    f.status,
     f.venueType,
   ]
     .join(' ')

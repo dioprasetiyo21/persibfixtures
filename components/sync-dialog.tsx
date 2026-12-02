@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Video } from 'lucide-react'
+import { useLanguage } from '@/components/language-provider'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { COMPETITION_MAP } from '@/lib/competitions'
-import { SYNC_MESSAGES, type UseSync } from '@/hooks/use-sync'
+import { syncMessages, type UseSync } from '@/hooks/use-sync'
 import {
   EMPTY_SELECTION,
   approveCandidate as approveCandidateInSelection,
@@ -26,6 +27,7 @@ import {
   type FixtureDecision,
 } from '@/lib/highlights/selection'
 import type { HighlightCandidate, HighlightSelection } from '@/lib/highlights/types'
+import { localizeKnownText, translate } from '@/lib/i18n'
 import type { ProposedChange } from '@/lib/sync/types'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +42,7 @@ function formatDuration(seconds: number): string {
 }
 
 function ChangeCard({ change }: { change: ProposedChange }) {
+  const { locale } = useLanguage()
   const comp = COMPETITION_MAP[change.competition]
   return (
     <article className="rounded-lg border border-border bg-card p-3">
@@ -51,27 +54,35 @@ function ChangeCard({ change }: { change: ProposedChange }) {
           {comp.short}
         </span>
         <h4 className="font-display text-sm font-bold uppercase leading-tight text-brand">
-          {change.home} vs {change.away}
+          {change.home} {translate(locale, 'common.vs')} {change.away}
         </h4>
         {change.kind === 'create' && (
           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-            New fixture
+            {translate(locale, 'sync.summary.newFixture')}
           </span>
         )}
         <span className="ml-auto text-[11px] font-medium text-muted-foreground">
           #{change.fixtureId}
-          {change.week !== null ? ` · Pekan ${change.week}` : ''}
+          {change.week !== null
+            ? ` · ${translate(locale, 'sync.summary.week', { value: change.week })}`
+            : ''}
         </span>
       </header>
 
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{change.round}</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        {localizeKnownText(locale, change.round)}
+      </p>
 
       <dl className="mt-2 divide-y divide-border/70">
         {change.changes.map((field) => (
           <div key={field.field} className="grid grid-cols-[104px_1fr] gap-2 py-1.5 text-xs">
-            <dt className="font-semibold uppercase tracking-wider text-muted-foreground">{field.label}</dt>
+            <dt className="font-semibold uppercase tracking-wider text-muted-foreground">
+              {localizeKnownText(locale, field.label)}
+            </dt>
             <dd className="flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground line-through decoration-red-400/70">{value(field.from)}</span>
+              <span className="text-muted-foreground line-through decoration-red-400/70">
+                {value(field.from)}
+              </span>
               <span aria-hidden className="text-muted-foreground">
                 →
               </span>
@@ -86,14 +97,14 @@ function ChangeCard({ change }: { change: ProposedChange }) {
           {change.warnings.map((warning) => (
             <li key={warning} className="flex gap-1.5">
               <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
-              <span>{warning}</span>
+              <span>{localizeKnownText(locale, warning)}</span>
             </li>
           ))}
         </ul>
       )}
 
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-        <span>Source:</span>
+        <span>{translate(locale, 'sync.summary.source')}:</span>
         <a
           href={change.source.url}
           target="_blank"
@@ -103,7 +114,12 @@ function ChangeCard({ change }: { change: ProposedChange }) {
           {change.source.name}
           <ExternalLink className="size-3" aria-hidden />
         </a>
-        <span>· verified {change.verifiedAt}</span>
+        <span>
+          ·{' '}
+          {translate(locale, 'sync.summary.verified', {
+            value: localizeKnownText(locale, change.verifiedAt),
+          })}
+        </span>
       </p>
     </article>
   )
@@ -122,6 +138,7 @@ function CandidateCard({
   approveDisabled: boolean
   onApprove: () => void
 }) {
+  const { locale } = useLanguage()
   return (
     <article
       className={cn(
@@ -142,21 +159,22 @@ function CandidateCard({
             <ExternalLink className="mt-0.5 size-3 shrink-0" aria-hidden />
           </a>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            {candidate.channel} · {formatDuration(candidate.durationSeconds)} · score {candidate.score}
+            {candidate.channel} · {formatDuration(candidate.durationSeconds)} ·{' '}
+            {translate(locale, 'highlights.score')} {candidate.score}
           </p>
         </div>
       </div>
 
       {candidate.reasons.length > 0 && (
         <p className="mt-1.5 text-[11px] text-muted-foreground">
-          {candidate.reasons.join(' · ')}
+          {candidate.reasons.map((reason) => localizeKnownText(locale, reason)).join(' · ')}
         </p>
       )}
 
       {manualOverride && (
         <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
           <Link2 className="size-3 shrink-0" aria-hidden />
-          A manual URL is filled for this match; it takes priority over this candidate.
+          {translate(locale, 'sync.decisions.manualOverride')}
         </p>
       )}
 
@@ -170,7 +188,7 @@ function CandidateCard({
           aria-pressed={approved}
         >
           <Check aria-hidden />
-          {approved ? 'Dipilih' : 'Pilih'}
+          {translate(locale, approved ? 'sync.decisions.approved' : 'sync.decisions.approve')}
         </Button>
       </div>
     </article>
@@ -196,14 +214,19 @@ function FixtureGroup({
   onRejectAll: () => void
   onUndoReject: () => void
 }) {
+  const { locale } = useLanguage()
   const status =
     decision.state === 'rejected'
       ? decision.cooldownUntil
-        ? `Ditolak — cooldown sampai ${formatWib(decision.cooldownUntil)}`
-        : 'Ditolak'
+        ? translate(locale, 'sync.decisions.rejectedUntil', {
+            date: formatWib(decision.cooldownUntil),
+          })
+        : translate(locale, 'sync.decisions.rejected')
       : decision.state === 'approved'
-        ? `Dipilih: ${decision.approvedCandidate?.title ?? ''}`
-        : 'Belum diputuskan'
+        ? translate(locale, 'sync.decisions.selected', {
+            title: decision.approvedCandidate?.title ?? '',
+          })
+        : translate(locale, 'sync.decisions.undecided')
 
   return (
     <section
@@ -215,23 +238,25 @@ function FixtureGroup({
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-[11px] font-bold uppercase tracking-wider text-brand">{label}</p>
+          <p className="truncate text-[11px] font-bold uppercase tracking-wider text-brand">
+            {label}
+          </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">#{fixtureId} · {status}</p>
           {decision.state === 'rejected' && !decision.cooldownUntil && (
             <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              Cooldown 14 hari akan dicatat saat commit
+              {translate(locale, 'sync.decisions.cooldownNote')}
             </p>
           )}
           {decision.state === 'rejected' && decision.cooldownUntil && !decision.isPreviewReject && (
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Fixture ini masih dalam cooldown yang tersimpan.
+              {translate(locale, 'sync.decisions.storedCooldownNote')}
             </p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
           {decision.state === 'rejected' && decision.isPreviewReject ? (
             <Button type="button" variant="outline" size="sm" onClick={onUndoReject}>
-              Batalkan Penolakan
+              {translate(locale, 'sync.decisions.undoReject')}
             </Button>
           ) : decision.state !== 'rejected' ? (
             <Button
@@ -241,7 +266,7 @@ function FixtureGroup({
               onClick={onRejectAll}
               disabled={manualOverride}
             >
-              Tolak Semua Kandidat
+              {translate(locale, 'sync.decisions.rejectAll')}
             </Button>
           ) : null}
         </div>
@@ -251,9 +276,7 @@ function FixtureGroup({
           <CandidateCard
             key={candidate.id}
             candidate={candidate}
-            approved={
-              decision.state === 'approved' && decision.approvedCandidate?.id === candidate.id
-            }
+            approved={decision.state === 'approved' && decision.approvedCandidate?.id === candidate.id}
             manualOverride={manualOverride}
             approveDisabled={manualOverride || decision.state === 'rejected'}
             onApprove={() => onApprove(candidate)}
@@ -265,12 +288,14 @@ function FixtureGroup({
 }
 
 export function SyncDialog({ sync }: { sync: UseSync }) {
+  const { locale } = useLanguage()
   const [adminPassword, setAdminPassword] = useState('')
   const [selection, setSelection] = useState<HighlightSelection>(EMPTY_SELECTION)
 
   const preview = sync.preview
   const highlights = preview?.highlights
-  const hasHighlightWork = !!highlights &&
+  const hasHighlightWork =
+    !!highlights &&
     (highlights.candidates.length > 0 ||
       highlights.manualTargets.length > 0 ||
       highlights.searchStateChanged)
@@ -278,12 +303,12 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
   const authOpen = sync.authOpen
   const committing = sync.phase === 'committing'
   const title = sync.kind === 'scores'
-    ? 'Score changes found'
+    ? translate(locale, 'sync.titles.scoreChangesFound')
     : preview?.changes.length && hasHighlightWork
-      ? 'Schedule & highlight preview'
+      ? translate(locale, 'sync.titles.scheduleHighlightPreview')
       : hasHighlightWork
-        ? 'Match highlights found'
-        : 'Schedule changes found'
+        ? translate(locale, 'sync.titles.matchHighlightsFound')
+        : translate(locale, 'sync.titles.scheduleChangesFound')
   const summary = preview?.summary
 
   // A new preview invalidates any previous approvals/inputs.
@@ -334,8 +359,8 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
             </DialogTitle>
             <DialogDescription>
               {hasHighlightWork
-                ? 'Review schedule changes and highlight candidates. Nothing is published until you confirm.'
-                : SYNC_MESSAGES.preview}
+                ? translate(locale, 'sync.titles.reviewDescription')
+                : syncMessages(locale).preview}
             </DialogDescription>
           </DialogHeader>
 
@@ -344,20 +369,41 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               <div className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
                 {summary && (
                   <p className="font-medium text-foreground">
-                    {summary.checked} official {summary.checked === 1 ? 'match' : 'matches'} checked ·{' '}
-                    {summary.changed} {summary.changed === 1 ? 'update' : 'updates'} · {summary.created} new ·{' '}
-                    {summary.unchanged} already up to date
+                    {translate(locale, 'sync.summary.checkedMatches', {
+                      count: summary.checked,
+                      noun: translate(
+                        locale,
+                        summary.checked === 1 ? 'common.match' : 'common.matches',
+                      ).toLowerCase(),
+                    })}{' '}
+                    ·{' '}
+                    {translate(locale, 'sync.summary.updates', {
+                      count: summary.changed,
+                      noun: translate(
+                        locale,
+                        summary.changed === 1 ? 'common.update' : 'common.updates',
+                      ).toLowerCase(),
+                    })}{' '}
+                    ·{' '}
+                    {translate(locale, 'sync.summary.createdNew', { count: summary.created })} ·{' '}
+                    {translate(locale, 'sync.summary.alreadyUpToDate', {
+                      count: summary.unchanged,
+                    })}
                   </p>
                 )}
                 <p className="mt-0.5">
-                  GitHub data: {preview.base.fixtureCount} fixtures · {preview.base.path}@{preview.base.branch}
+                  {translate(locale, 'sync.summary.githubData', {
+                    count: preview.base.fixtureCount,
+                    path: preview.base.path,
+                    branch: preview.base.branch,
+                  })}
                 </p>
               </div>
 
               {preview.warnings.length > 0 && (
                 <ul className="flex flex-col gap-1 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                   {preview.warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
+                    <li key={warning}>{localizeKnownText(locale, warning)}</li>
                   ))}
                 </ul>
               )}
@@ -367,26 +413,38 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               ))}
 
               {highlights && (
-                <section aria-label="Match highlights preview" className="flex flex-col gap-2">
+                <section
+                  aria-label={translate(locale, 'sync.highlights.preview')}
+                  className="flex flex-col gap-2"
+                >
                   <div className="flex items-center justify-between gap-2 border-b border-border pb-1">
                     <h3 className="font-display text-sm font-bold uppercase tracking-wide text-brand">
-                      Match highlights
+                      {translate(locale, 'highlights.title')}
                     </h3>
                     <span className="text-[11px] text-muted-foreground">
-                      {highlights.search.searched} searched · {highlights.candidates.length} candidates ·{' '}
-                      {highlights.manualTargets.length} manual options
+                      {translate(locale, 'sync.highlights.searched', {
+                        count: highlights.search.searched,
+                      })}{' '}
+                      ·{' '}
+                      {translate(locale, 'sync.highlights.candidates', {
+                        count: highlights.candidates.length,
+                      })}{' '}
+                      ·{' '}
+                      {translate(locale, 'sync.highlights.manualOptions', {
+                        count: highlights.manualTargets.length,
+                      })}
                     </span>
                   </div>
 
                   {highlights.candidates.length === 0 && highlights.manualTargets.length === 0 && (
                     <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                      No automatic candidates were found. You can still paste a YouTube URL below for any finished match.
+                      {translate(locale, 'sync.highlights.noAutomatic')}
                     </p>
                   )}
 
                   {highlights.searchStateChanged && (
                     <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                      Search cooldown/quota state changed and will be saved when you confirm.
+                      {translate(locale, 'sync.highlights.searchStateChanged')}
                     </p>
                   )}
 
@@ -414,17 +472,28 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
                   })}
 
                   {highlights.manualTargets.length > 0 && (
-                    <details className="rounded-md border border-border px-3 py-2 text-xs" open={highlights.candidates.length === 0}>
+                    <details
+                      className="rounded-md border border-border px-3 py-2 text-xs"
+                      open={highlights.candidates.length === 0}
+                    >
                       <summary className="cursor-pointer font-semibold">
-                        Paste a YouTube URL manually ({highlights.manualTargets.length})
+                        {translate(locale, 'sync.highlights.manualTitle', {
+                          count: highlights.manualTargets.length,
+                        })}
                       </summary>
                       <p className="mt-1 text-[11px] text-muted-foreground">
-                        A manual URL has the highest priority and is never overwritten by automatic search.
+                        {translate(locale, 'sync.highlights.manualPriority')}
                       </p>
                       <div className="mt-2 flex flex-col gap-2">
                         {highlights.manualTargets.map((target) => (
-                          <div key={target.fixtureId} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-2">
-                            <label htmlFor={`manual-${target.fixtureId}`} className="text-[11px] font-medium text-foreground">
+                          <div
+                            key={target.fixtureId}
+                            className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-2"
+                          >
+                            <label
+                              htmlFor={`manual-${target.fixtureId}`}
+                              className="text-[11px] font-medium text-foreground"
+                            >
                               {target.label}
                             </label>
                             <Input
@@ -445,14 +514,23 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
                   {highlights.skipped.length > 0 && (
                     <details className="rounded-md border border-border px-3 py-2 text-xs">
                       <summary className="cursor-pointer font-semibold">
-                        {highlights.skipped.length} highlight {highlights.skipped.length === 1 ? 'result was' : 'results were'} skipped
+                        {translate(locale, 'sync.highlights.skipped', {
+                          count: highlights.skipped.length,
+                          noun: translate(
+                            locale,
+                            highlights.skipped.length === 1 ? 'sync.highlights.resultWas' : 'sync.highlights.resultsWere',
+                          ),
+                        })}
                       </summary>
                       <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
                         {highlights.skipped.map((item) => (
                           <li key={`${item.fixtureId}-${item.label}-${item.reason}`}>
-                            <span className="font-medium text-foreground">{item.label}</span> — {item.reason}
+                            <span className="font-medium text-foreground">{item.label}</span> —{' '}
+                            {localizeKnownText(locale, item.reason)}
                             {item.nextSearchAfter
-                              ? ` (cooldown sampai ${formatWib(item.nextSearchAfter)})`
+                              ? ` (${translate(locale, 'sync.decisions.cooldownUntil', {
+                                  date: formatWib(item.nextSearchAfter),
+                                })})`
                               : ''}
                           </li>
                         ))}
@@ -465,14 +543,20 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               {preview.skipped.length > 0 && (
                 <details className="rounded-md border border-border px-3 py-2 text-xs">
                   <summary className="cursor-pointer font-semibold">
-                    {preview.skipped.length} source{' '}
-                    {preview.skipped.length === 1 ? 'match was' : 'matches were'} skipped
+                    {translate(locale, 'sync.highlights.skippedSource', {
+                      count: preview.skipped.length,
+                      noun: translate(
+                        locale,
+                        preview.skipped.length === 1 ? 'sync.highlights.matchWas' : 'sync.highlights.matchesWere',
+                      ),
+                    })}
                   </summary>
                   <ul className="mt-2 flex flex-col gap-1.5 text-muted-foreground">
                     {preview.skipped.map((item) => (
                       <li key={`${item.match}-${item.date ?? ''}-${item.reason}`}>
                         <span className="font-medium text-foreground">{item.match}</span>
-                        {item.date ? ` (${item.date})` : ''} — {item.reason}
+                        {item.date ? ` (${item.date})` : ''} —{' '}
+                        {localizeKnownText(locale, item.reason)}
                       </li>
                     ))}
                   </ul>
@@ -481,19 +565,35 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
 
               <details className="rounded-md border border-border px-3 py-2 text-xs">
                 <summary className="cursor-pointer font-semibold">
-                  Sources checked ({preview.reports.length})
+                  {translate(locale, 'sync.highlights.sourcesChecked', {
+                    count: preview.reports.length,
+                  })}
                 </summary>
                 <ul className="mt-2 flex flex-col gap-1.5">
                   {preview.reports.map((report) => (
                     <li key={report.name} className="flex flex-wrap items-baseline gap-x-2">
-                      <span className={cn('font-medium', report.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300')}>
-                        {report.ok ? 'OK' : 'FAILED'}
+                      <span
+                        className={cn(
+                          'font-medium',
+                          report.ok
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-red-700 dark:text-red-300',
+                        )}
+                      >
+                        {report.ok ? 'OK' : localizeKnownText(locale, 'FAILED')}
                       </span>
                       <span className="text-foreground">{report.name}</span>
                       <span className="text-muted-foreground">
-                        {report.found} Persib {report.found === 1 ? 'match' : 'matches'} · {report.durationMs} ms
-                        {report.error ? ` · ${report.error}` : ''}
-                        {report.note ? ` · ${report.note}` : ''}
+                        {translate(locale, 'sync.highlights.matchesFound', {
+                          count: report.found,
+                          noun: translate(
+                            locale,
+                            report.found === 1 ? 'common.match' : 'common.matches',
+                          ).toLowerCase(),
+                        })}{' '}
+                        · {report.durationMs} ms
+                        {report.error ? ` · ${localizeKnownText(locale, report.error)}` : ''}
+                        {report.note ? ` · ${localizeKnownText(locale, report.note)}` : ''}
                       </span>
                     </li>
                   ))}
@@ -505,8 +605,13 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 px-5 py-3">
             {hasHighlightWork && !committing && (
               <span className="mr-auto text-[11px] text-muted-foreground">
-                {counts.approved} video disetujui · {counts.rejected} fixture ditolak
-                {counts.manual > 0 ? ` · ${counts.manual} URL manual` : ''}
+                {translate(locale, 'sync.decisions.counts', {
+                  approved: counts.approved,
+                  rejected: counts.rejected,
+                })}
+                {counts.manual > 0
+                  ? ` · ${translate(locale, 'sync.decisions.manualCount', { count: counts.manual })}`
+                  : ''}
               </span>
             )}
             {sync.authenticated === true && (
@@ -516,11 +621,11 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
                 onClick={() => void sync.logout()}
                 disabled={committing}
               >
-                Sign out
+                {translate(locale, 'sync.actions.signOut')}
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={sync.cancel} disabled={committing}>
-              Cancel
+              {translate(locale, 'sync.actions.cancel')}
             </Button>
             <Button
               size="sm"
@@ -528,7 +633,10 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               disabled={committing || !sync.token}
             >
               {committing && <Loader2 className="animate-spin" aria-hidden />}
-              {committing ? 'Committing…' : 'Confirm & Commit'}
+              {translate(
+                locale,
+                committing ? 'sync.actions.committing' : 'sync.actions.confirmCommit',
+              )}
             </Button>
           </div>
         </DialogContent>
@@ -542,10 +650,9 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Admin password required</DialogTitle>
+            <DialogTitle>{translate(locale, 'sync.actions.adminPasswordRequired')}</DialogTitle>
             <DialogDescription>
-              Refresh actions are protected by an admin password. It is verified on the server and never stored in
-              this browser; a signed 8-hour session cookie is used instead.
+              {translate(locale, 'sync.actions.adminPasswordDescription')}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -565,8 +672,8 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               type="password"
               value={adminPassword}
               onChange={(event) => setAdminPassword(event.target.value)}
-              placeholder="Admin password"
-              aria-label="Admin password"
+              placeholder={translate(locale, 'sync.actions.adminPasswordPlaceholder')}
+              aria-label={translate(locale, 'sync.actions.adminPasswordPlaceholder')}
               autoComplete="current-password"
               disabled={sync.authSubmitting}
             />
@@ -576,12 +683,21 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               </p>
             )}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={sync.dismiss} disabled={sync.authSubmitting}>
-                Cancel
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={sync.dismiss}
+                disabled={sync.authSubmitting}
+              >
+                {translate(locale, 'sync.actions.cancel')}
               </Button>
               <Button type="submit" size="sm" disabled={!adminPassword || sync.authSubmitting}>
                 {sync.authSubmitting && <Loader2 className="animate-spin" aria-hidden />}
-                {sync.authSubmitting ? 'Signing in…' : 'Sign in & retry'}
+                {translate(
+                  locale,
+                  sync.authSubmitting ? 'sync.actions.signingIn' : 'sync.actions.signInRetry',
+                )}
               </Button>
             </div>
           </form>

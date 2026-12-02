@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { BarChart3, CalendarPlus, Check, ExternalLink, Play, RefreshCw, Share2 } from 'lucide-react'
+import { useLanguage } from '@/components/language-provider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { HighlightVideoDialog } from '@/components/highlight-video-dialog'
@@ -20,6 +21,7 @@ import {
   venueLabel,
 } from '@/lib/fixtures'
 import { exportICS, shareText } from '@/lib/export'
+import { localizeKnownText, translate } from '@/lib/i18n'
 import type { PublicHighlight } from '@/lib/highlights/types'
 import type { Fixture } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -37,6 +39,7 @@ export function MatchDetailsModal({
   isRefreshing: boolean
   highlight?: PublicHighlight | null
 }) {
+  const { locale } = useLanguage()
   const [copied, setCopied] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
   const [videoOpen, setVideoOpen] = useState(false)
@@ -83,10 +86,14 @@ export function MatchDetailsModal({
 
   async function handleShare() {
     if (!f) return
-    const text = shareText(f)
+    const text = shareText(f, locale)
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Persib match', text, url: window.location.href })
+        await navigator.share({
+          title: translate(locale, 'match.shareTitle'),
+          text,
+          url: window.location.href,
+        })
         return
       } catch {
         // fall through to clipboard when the share sheet is dismissed or unavailable
@@ -106,20 +113,33 @@ export function MatchDetailsModal({
           const { home, away } = homeAway(f)
           const score = scoreline(f)
           const rows: [string, React.ReactNode][] = [
-            ['Date', f.dateWindow ? `${formatLongDate(f.date)} (window ${f.dateWindow})` : formatLongDate(f.date)],
             [
-              'Kickoff',
-              f.kickoff
-                ? `${f.kickoff} WIB (UTC+7)${f.kickoffConfirmed ? '' : ' · provisional'}`
-                : 'To be announced',
+              translate(locale, 'common.date'),
+              f.dateWindow
+                ? `${formatLongDate(f.date, locale)} (${translate(locale, 'match.window', { value: f.dateWindow })})`
+                : formatLongDate(f.date, locale),
             ],
-            ['Competition', `${comp.name} · ${f.round}`],
-            ['Stadium', venueLabel(f)],
-            ['Persib', f.venueType === 'tba' ? 'Home/away TBA' : f.venueType === 'home' ? 'Home' : f.venueType === 'away' ? 'Away' : 'Neutral'],
-            ['Status', statusLabel(f)],
+            [
+              translate(locale, 'match.kickoff'),
+              f.kickoff
+                ? `${f.kickoff} WIB (UTC+7)${f.kickoffConfirmed ? '' : ` · ${translate(locale, 'common.provisional').toLowerCase()}`}`
+                : translate(locale, 'match.toBeAnnounced'),
+            ],
+            [
+              translate(locale, 'common.competition'),
+              `${comp.name} · ${localizeKnownText(locale, f.round)}`,
+            ],
+            [translate(locale, 'common.stadium'), venueLabel(f, locale)],
+            [
+              'Persib',
+              f.venueType === 'tba'
+                ? translate(locale, 'match.homeAwayTba')
+                : translate(locale, `common.${f.venueType}`),
+            ],
+            [translate(locale, 'common.status'), statusLabel(f, new Date(), locale)],
           ]
           const pending = isLive(f) || isAwaitingResult(f)
-          if (f.notes) rows.push(['Notes', f.notes])
+          if (f.notes) rows.push([translate(locale, 'common.notes'), localizeKnownText(locale, f.notes)])
           return (
             <>
               <div className="px-5 pb-5 pt-4" style={{ backgroundColor: comp.color, color: comp.text }}>
@@ -127,9 +147,11 @@ export function MatchDetailsModal({
                   {comp.name}
                 </p>
                 <DialogTitle className="mt-0.5 font-display text-xl font-bold uppercase leading-tight">
-                  {home} vs {away}
+                  {home} {translate(locale, 'common.vs')} {away}
                 </DialogTitle>
-                <DialogDescription className="sr-only">Match details for {f.round}</DialogDescription>
+                <DialogDescription className="sr-only">
+                  {translate(locale, 'match.matchDetails', { round: localizeKnownText(locale, f.round) })}
+                </DialogDescription>
                 <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                   <div className="flex flex-col items-center gap-2 text-center">
                     <TeamCrest name={home} />
@@ -137,18 +159,18 @@ export function MatchDetailsModal({
                   </div>
                   <div className="text-center">
                     <div className="font-display text-4xl font-bold tabular-nums">
-                      {score ?? 'VS'}
+                      {score ?? translate(locale, 'common.vs').toUpperCase()}
                     </div>
                     <div className="text-[10px] font-bold uppercase tracking-widest opacity-85">
                       {f.status === 'finished'
-                        ? 'Full time'
+                        ? translate(locale, 'common.fullTime')
                         : isLive(f)
-                          ? 'In progress'
+                          ? translate(locale, 'common.inProgress')
                           : isAwaitingResult(f)
-                            ? 'Awaiting result'
+                            ? translate(locale, 'common.awaitingResult')
                             : f.kickoff
                               ? `${f.kickoff} WIB`
-                              : 'KO TBA'}
+                              : translate(locale, 'match.koTba')}
                     </div>
                   </div>
                   <div className="flex flex-col items-center gap-2 text-center">
@@ -166,7 +188,9 @@ export function MatchDetailsModal({
                   </div>
                 ))}
                 <div className="grid grid-cols-[96px_1fr] gap-3 py-2.5 text-sm">
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Source</dt>
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {translate(locale, 'common.source')}
+                  </dt>
                   <dd>
                     <a
                       href={f.source.url}
@@ -177,7 +201,9 @@ export function MatchDetailsModal({
                       {f.source.name}
                       <ExternalLink className="size-3" aria-hidden />
                     </a>
-                    <p className="text-xs text-muted-foreground">Verified {formatLongDate(f.verifiedAt)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {translate(locale, 'common.verified')} {formatLongDate(f.verifiedAt, locale)}
+                    </p>
                   </dd>
                 </div>
               </dl>
@@ -191,7 +217,7 @@ export function MatchDetailsModal({
                       onClick={() => setVideoOpen(true)}
                     >
                       <Play aria-hidden />
-                      Watch Highlights
+                      {translate(locale, 'highlights.watchHighlights')}
                     </Button>
                   )}
                   {showStats && (
@@ -203,7 +229,7 @@ export function MatchDetailsModal({
                       onFocus={() => prefetchStatistics(f.id)}
                     >
                       <BarChart3 aria-hidden />
-                      Lihat Statistik Pertandingan
+                      {translate(locale, 'stats.title')}
                     </Button>
                   )}
                 </div>
@@ -211,19 +237,19 @@ export function MatchDetailsModal({
 
               <div className="flex flex-wrap gap-2 border-t border-border bg-muted/50 px-5 py-3">
                 {f.date && (
-                  <Button variant="outline" size="sm" onClick={() => exportICS([f], `persib-${f.id}.ics`)}>
-                    <CalendarPlus aria-hidden /> Add to calendar
+                  <Button variant="outline" size="sm" onClick={() => exportICS([f], `persib-${f.id}.ics`, locale)}>
+                    <CalendarPlus aria-hidden /> {translate(locale, 'match.addToCalendar')}
                   </Button>
                 )}
                 {pending && (
                   <Button variant="outline" size="sm" onClick={onRefreshScores} disabled={isRefreshing}>
                     <RefreshCw aria-hidden className={cn(isRefreshing && 'animate-spin')} />
-                    {isRefreshing ? 'Checking…' : 'Refresh score'}
+                    {isRefreshing ? translate(locale, 'match.checking') : translate(locale, 'match.refreshScore')}
                   </Button>
                 )}
                 <Button size="sm" onClick={handleShare}>
                   {copied ? <Check aria-hidden /> : <Share2 aria-hidden />}
-                  {copied ? 'Copied' : 'Share match'}
+                  {copied ? translate(locale, 'match.copied') : translate(locale, 'match.shareMatch')}
                 </Button>
               </div>
             </>
