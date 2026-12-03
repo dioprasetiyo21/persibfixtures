@@ -11,6 +11,7 @@ import { useLanguage } from '@/components/language-provider'
 import { MatchDetailsModal } from '@/components/match-details-modal'
 import { MatchList } from '@/components/match-list'
 import { SiteHeader } from '@/components/site-header'
+import { SundaFlagStrip, SundaMotif } from '@/components/sunda-motif'
 import { SyncDialog } from '@/components/sync-dialog'
 import { UpcomingStrip } from '@/components/upcoming-strip'
 import { useFixtures } from '@/hooks/use-fixtures'
@@ -148,6 +149,28 @@ export function PersibCalendarApp() {
           <LoadingState />
         ) : (
           <>
+            <section className="relative overflow-hidden rounded-2xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6">
+              <SundaMotif className="absolute -right-8 -top-6 h-40 w-64 opacity-15 dark:opacity-20" />
+              <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div className="max-w-3xl">
+                  <div className="mb-2 flex items-center gap-2">
+                    <SundaFlagStrip className="h-1.5 w-12" />
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+                      {translate(locale, 'app.identityTag')}
+                    </p>
+                  </div>
+                  <h2 className="font-display text-3xl font-bold uppercase tracking-tight text-brand sm:text-4xl">
+                    {translate(locale, 'app.identityTitle')}
+                  </h2>
+                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                    {translate(locale, 'app.identityBody')}
+                  </p>
+                </div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-sunda-gold">
+                  EX UNDIS SOL
+                </p>
+              </div>
+            </section>
             <DashboardStats
               total={all.length}
               upcoming={upcoming.length}
@@ -328,7 +351,17 @@ export function PersibCalendarApp() {
               )}
             </section>
 
-            <footer className="border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
+            <footer className="border-t border-border pt-5 text-xs leading-relaxed text-muted-foreground">
+              <div className="mb-4 rounded-xl border border-border/70 bg-card/60 p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <SundaFlagStrip className="h-1.5 w-10" />
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand">
+                    {translate(locale, 'footer.identityTitle')}
+                  </p>
+                </div>
+                <p className="max-w-3xl">{translate(locale, 'footer.identityBody')}</p>
+                <p className="mt-2 text-[11px] text-muted-foreground/90">{translate(locale, 'footer.identityNote')}</p>
+              </div>
               <p>{localizeKnownText(locale, data.meta.notes ?? '')}</p>
               <p className="mt-1">
                 {translate(locale, 'footer.dataPrefix')}{' '}

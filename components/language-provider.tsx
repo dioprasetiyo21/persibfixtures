@@ -16,7 +16,7 @@ import {
   toggleLocale,
   writeStoredLocale,
 } from '@/lib/i18n'
-import { en, id, type Locale } from '@/lib/i18n/dictionaries'
+import { en, id, su, type Locale } from '@/lib/i18n/dictionaries'
 
 interface LanguageContextValue {
   locale: Locale
@@ -72,6 +72,7 @@ export function useLanguage(): LanguageContextValue {
 const TITLES = JSON.stringify({
   en: en.meta.documentTitle,
   id: id.meta.documentTitle,
+  su: su.meta.documentTitle,
 })
 
-export const languageInitScript = `(function(){try{var k='${LOCALE_STORAGE_KEY}';var s=localStorage.getItem(k);var l=s==='id'?'id':'en';var r=document.documentElement;var t=${TITLES};r.lang=l;r.dataset.lang=l;document.title=t[l];}catch(e){}})();`
+export const languageInitScript = `(function(){try{var k='${LOCALE_STORAGE_KEY}';var s=localStorage.getItem(k);var n=(typeof s==='string')?s.trim().toLowerCase():'';var l=(n==='id'||n==='su')?n:'en';var r=document.documentElement;var t=${TITLES};r.lang=l;r.dataset.lang=l;document.title=t[l];}catch(e){}})();`

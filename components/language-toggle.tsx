@@ -13,9 +13,10 @@ import {
 import { t, translate, type Locale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const OPTIONS: { value: Locale; label: string; flag: string }[] = [
-  { value: 'en', label: 'English', flag: '🇬🇧' },
-  { value: 'id', label: 'Bahasa Indonesia', flag: '🇮🇩' },
+const OPTIONS: { value: Locale; label: string; flag: string; nameKey: 'english' | 'indonesian' | 'sundanese' }[] = [
+  { value: 'en', label: 'English', flag: '🇬🇧', nameKey: 'english' },
+  { value: 'id', label: 'Bahasa Indonesia', flag: '🇮🇩', nameKey: 'indonesian' },
+  { value: 'su', label: 'Basa Sunda', flag: '🌿', nameKey: 'sundanese' },
 ]
 
 /** Language selector for the navy header; the flag stays visible on mobile. */
@@ -36,16 +37,16 @@ export function LanguageToggle({ className }: { className?: string }) {
               className,
             )}
             aria-label={translate(locale, 'language.aria', {
-              language: t(locale, `language.${active.value === 'en' ? 'english' : 'indonesian'}`),
+              language: t(locale, `language.${active.nameKey}`),
             })}
           />
         }
       >
         <Languages aria-hidden className="size-3.5" />
         <span aria-hidden>{active.flag}</span>
-        <span className="hidden sm:inline">{t(locale, `language.${active.value === 'en' ? 'english' : 'indonesian'}`)}</span>
+        <span className="hidden sm:inline">{t(locale, `language.${active.nameKey}`)}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuRadioGroup value={locale} onValueChange={(value) => setLocale(value as Locale)}>
           {OPTIONS.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>

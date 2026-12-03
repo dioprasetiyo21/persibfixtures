@@ -12,6 +12,9 @@
   /* Brand colours that stay the same in both themes (used as solid surfaces). */
   --color-navy: #0A2350;
   --color-navy-2: #123C82;
+  --color-sunda-green: var(--sunda-green);
+  --color-sunda-gold: var(--sunda-gold);
+  --color-sunda-blue: var(--sunda-blue);
 
   /* Theme-adaptive semantic tokens. */
   --color-brand: var(--brand);
@@ -92,6 +95,11 @@
   --info-border: #B9D4F2;
   --gridline: #C7D2E4;
 
+  /* Sundanese accent palette: restrained, inspired by Bandung historical colors. */
+  --sunda-green: #1F7A5A;
+  --sunda-gold: #C79A2B;
+  --sunda-blue: #4B7DB8;
+
   /* Competition name ink on light card surfaces (darkened for contrast). */
   --comp-acc-ink: #B5621A;
   --comp-pi-ink: #13727D;
@@ -140,6 +148,10 @@
   --info-surface-hover: #1B3559;
   --info-border: #2E5A96;
   --gridline: #243B5C;
+
+  --sunda-green: #5FB89A;
+  --sunda-gold: #E0BE63;
+  --sunda-blue: #7CA7DA;
 
   --comp-acc-ink: #F58220;
   --comp-pi-ink: #2AA8B5;

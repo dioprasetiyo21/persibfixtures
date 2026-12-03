@@ -1,4 +1,4 @@
-import { en, id, type Dictionary, type Locale } from './i18n/dictionaries'
+import { en, id, su, type Dictionary, type Locale } from './i18n/dictionaries'
 
 export type { Locale } from './i18n/dictionaries'
 
@@ -17,7 +17,11 @@ function browserStorage(): StorageLike | null {
 }
 
 export function normalizeLocale(value: unknown): Locale {
-  return typeof value === 'string' && value.trim().toLowerCase() === 'id' ? 'id' : DEFAULT_LOCALE
+  if (typeof value !== 'string') return DEFAULT_LOCALE
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'id') return 'id'
+  if (normalized === 'su') return 'su'
+  return DEFAULT_LOCALE
 }
 
 export function readStoredLocale(storage?: StorageLike | null): Locale {
@@ -40,8 +44,11 @@ export function writeStoredLocale(locale: Locale, storage?: StorageLike | null):
   }
 }
 
+const LOCALE_ORDER: Locale[] = ['en', 'id', 'su']
+
 export function toggleLocale(locale: Locale): Locale {
-  return locale === 'en' ? 'id' : 'en'
+  const index = LOCALE_ORDER.indexOf(locale)
+  return LOCALE_ORDER[(index + 1) % LOCALE_ORDER.length] ?? DEFAULT_LOCALE
 }
 
 /** Keep the browser tab and document metadata in sync with the active language. */
@@ -54,7 +61,9 @@ export function applyLocaleToDocument(locale: Locale): void {
 }
 
 export function getDictionary(locale: Locale): Dictionary {
-  return locale === 'id' ? id : en
+  if (locale === 'id') return id
+  if (locale === 'su') return su
+  return en
 }
 
 function valueAtPath(dictionary: Dictionary, key: string): unknown {
@@ -367,6 +376,25 @@ const TRANSLATION_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['No', 'Tidak'],
 ]
 
+const SU_KNOWN: ReadonlyArray<readonly [string, string]> = [
+  ['Match', 'Patandingan'],
+  ['Matches', 'Patandingan'],
+  ['Upcoming', 'Nu bakal datang'],
+  ['Finished', 'Réngsé'],
+  ['Home', 'Kandang'],
+  ['Away', 'Tandang'],
+  ['Win', 'Meunang'],
+  ['Draw', 'Séri'],
+  ['Loss', 'Élèh'],
+  ['Search', 'Pilarian'],
+  ['All Competitions', 'Sadaya Kompetisi'],
+  ['Refresh Schedule', 'Apdet Jadwal'],
+  ['Refresh Scores', 'Apdet Skor'],
+  ['Next match', 'Patandingan salajengna'],
+]
+const EN_TO_SU = new Map<string, string>(SU_KNOWN)
+const ID_TO_SU = new Map<string, string>()
+
 const EN_TO_ID = new Map<string, string>()
 const ID_TO_EN = new Map<string, string>()
 for (const [english, indonesian] of TRANSLATION_PAIRS) {
@@ -380,9 +408,21 @@ for (const [english, indonesian] of TRANSLATION_PAIRS) {
  */
 export function localizeKnownText(locale: Locale, text: string): string {
   if (typeof text !== 'string' || text.length === 0) return text
-  const exact = locale === 'id' ? EN_TO_ID.get(text) : ID_TO_EN.get(text)
+  const exact = locale === 'id' ? EN_TO_ID.get(text) : locale === 'su' ? (EN_TO_SU.get(text) ?? ID_TO_SU.get(text)) : ID_TO_EN.get(text)
   if (exact) return exact
 
+  if (locale === 'su') {
+    let result = text
+    for (const [from, to] of EN_TO_SU) {
+      if (from === to) continue
+      result = result.replace(phrasePattern(from), to)
+    }
+    for (const [from, to] of ID_TO_SU) {
+      if (from === to || EN_TO_SU.has(from)) continue
+      result = result.replace(phrasePattern(from), to)
+    }
+    return result
+  }
   const fromIndex = locale === 'id' ? 0 : 1
   const toIndex = 1 - fromIndex
   let result = text

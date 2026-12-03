@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import { CalendarClock, Clock, MapPin, RefreshCw } from 'lucide-react'
 import { LanguageToggle } from '@/components/language-toggle'
+import { SundaFlagStrip, SundaMotif } from '@/components/sunda-motif'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -31,7 +32,7 @@ export function SiteHeader({
 }) {
   const { locale } = useLanguage()
   const updated = lastCheckedAt
-    ? new Date(lastCheckedAt).toLocaleString(locale === 'id' ? 'id-ID' : 'en-GB', {
+    ? new Date(lastCheckedAt).toLocaleString(locale === 'id' ? 'id-ID' : locale === 'su' ? 'id-ID' : 'en-GB', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
@@ -48,7 +49,12 @@ export function SiteHeader({
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-[0.07] [background:repeating-linear-gradient(115deg,#fff_0_2px,transparent_2px_28px)]"
       />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-[#3478D4]" />
+      <SundaMotif className="absolute -right-10 -top-8 h-44 w-72 text-white opacity-20 sm:h-52 sm:w-80 lg:right-0 lg:opacity-25" />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 flex h-1">
+        <span className="flex-1 bg-sunda-green/80" />
+        <span className="flex-1 bg-sunda-gold/80" />
+        <span className="flex-1 bg-sunda-blue/80" />
+      </div>
       <div className="relative mx-auto flex max-w-[1600px] flex-col gap-6 px-4 py-6 md:px-6 lg:flex-row lg:items-center lg:justify-between lg:py-8">
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="flex size-20 shrink-0 items-center justify-center rounded-full bg-white p-2 shadow-lg ring-4 ring-white/15 sm:size-24">
@@ -62,9 +68,12 @@ export function SiteHeader({
             />
           </div>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-[#8FB6EE]">
-              {translate(locale, 'app.season')} {meta?.season ?? '2026/2027'}
-            </p>
+            <div className="flex items-center gap-2">
+              <SundaFlagStrip className="h-1.5 w-10" />
+              <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-[#8FB6EE]">
+                {translate(locale, 'app.season')} {meta?.season ?? '2026/2027'}
+              </p>
+            </div>
             <h1 className="font-display text-4xl font-extrabold leading-none tracking-tight sm:text-5xl">
               PERSIB CALENDAR
             </h1>

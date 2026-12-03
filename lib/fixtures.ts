@@ -185,7 +185,7 @@ export function sortFixtures(list: Fixture[]) {
 export function formatLongDate(date: string | null, locale: Locale = 'en') {
   if (!date) return t(locale, 'common.dateTba')
   return new Date(`${date}T12:00:00+07:00`).toLocaleDateString(
-    locale === 'id' ? 'id-ID' : 'en-GB',
+    locale === 'id' ? 'id-ID' : locale === 'su' ? 'id-ID' : 'en-GB',
     {
       weekday: 'long',
       day: 'numeric',
@@ -199,7 +199,7 @@ export function formatLongDate(date: string | null, locale: Locale = 'en') {
 export function formatShortDate(date: string | null, locale: Locale = 'en') {
   if (!date) return t(locale, 'common.tba')
   return new Date(`${date}T12:00:00+07:00`).toLocaleDateString(
-    locale === 'id' ? 'id-ID' : 'en-GB',
+    locale === 'id' ? 'id-ID' : locale === 'su' ? 'id-ID' : 'en-GB',
     {
       weekday: 'short',
       day: 'numeric',
