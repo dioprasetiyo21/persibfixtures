@@ -10,6 +10,7 @@ import { DashboardStats } from '@/components/dashboard-stats'
 import { useLanguage } from '@/components/language-provider'
 import { MatchDetailsModal } from '@/components/match-details-modal'
 import { MatchList } from '@/components/match-list'
+import { SeasonStatisticsCard } from '@/components/season-statistics-card'
 import { SiteHeader } from '@/components/site-header'
 import { SundaFlagStrip, SundaMotif } from '@/components/sunda-motif'
 import { SyncDialog } from '@/components/sync-dialog'
@@ -21,6 +22,7 @@ import {
   isAwaitingResult,
   isCompleted,
   isUpcoming,
+  matchesCompetition,
   matchesQuery,
   monthKey,
   resultCounts,
@@ -55,13 +57,15 @@ export function PersibCalendarApp() {
   const focusMonth = focusOverride ?? defaultMonth
 
   const all = useMemo(() => sortFixtures(data?.fixtures ?? []), [data])
+  // Competition scope for the season statistics; the free-text search must not
+  // change aggregate totals.
+  const competitionFixtures = useMemo(
+    () => all.filter((f) => matchesCompetition(f, competition)),
+    [all, competition],
+  )
   const filtered = useMemo(
-    () =>
-      all.filter(
-        (f) =>
-          (competition === 'ALL' || f.competition === competition) && matchesQuery(f, query, locale),
-      ),
-    [all, competition, locale, query],
+    () => competitionFixtures.filter((f) => matchesQuery(f, query, locale)),
+    [competitionFixtures, locale, query],
   )
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
@@ -115,6 +119,10 @@ export function PersibCalendarApp() {
     view === 'upcoming' ? filtered.filter((f) => isUpcoming(f)) : filtered.filter(isCompleted)
   const undated = filtered.filter((f) => !f.date)
   const hasFilters = competition !== 'ALL' || query !== ''
+  // A competition can legitimately have no fixtures yet (e.g. Piala Indonesia).
+  // Still show the Full Season grid so its zeroed statistics card is visible.
+  const emptySeasonCompetition =
+    all.length > 0 && competitionFixtures.length === 0 && view === 'season'
 
   return (
     <>
@@ -313,7 +321,7 @@ export function PersibCalendarApp() {
                 )}
               </p>
 
-              {filtered.length === 0 ? (
+              {filtered.length === 0 && !emptySeasonCompetition ? (
                 <EmptyState
                   onReset={() => {
                     setCompetition('ALL')
@@ -329,6 +337,12 @@ export function PersibCalendarApp() {
                     focusMonth={focusMonth}
                     mode={view}
                     onSelect={setSelected}
+                    leading={
+                      <SeasonStatisticsCard
+                        fixtures={competitionFixtures}
+                        competition={competition}
+                      />
+                    }
                   />
                   {undated.length > 0 && (
                     <div className="mt-2">

@@ -1,6 +1,6 @@
 import { COMPETITION_MAP } from './competitions'
 import { t, type Locale } from './i18n'
-import type { Fixture } from './types'
+import type { CompetitionId, Fixture } from './types'
 
 export const TZ = 'Asia/Jakarta'
 export const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -262,6 +262,14 @@ export const STATUS_LABEL: Record<Fixture['status'], string> = {
   tba: 'Date TBA',
   postponed: 'Postponed',
   cancelled: 'Cancelled',
+}
+
+/** Whether a fixture belongs to the selected competition (or every one). */
+export function matchesCompetition(
+  f: Fixture,
+  competition: CompetitionId | 'ALL',
+): boolean {
+  return competition === 'ALL' || f.competition === competition
 }
 
 export function matchesQuery(f: Fixture, q: string, locale: Locale = 'en') {

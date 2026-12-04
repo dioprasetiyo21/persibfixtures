@@ -37,7 +37,20 @@ try {
 
   const { mkdirSync } = await import('node:fs')
   mkdirSync(path.join(out, 'node_modules'), { recursive: true })
+  mkdirSync(path.join(out, 'app'), { recursive: true })
+  cpSync(path.join(root, 'app', 'globals.css'), path.join(out, 'app', 'globals.css'))
   symlinkSync(out, aliasDir, process.platform === 'win32' ? 'junction' : 'dir')
+
+  // Compiled UI tests run from %TEMP%, where a parent directory can contain a
+  // different React copy. Pin the renderer packages to this project so React
+  // and React DOM always come from the same instance.
+  for (const name of ['react', 'react-dom', 'lucide-react']) {
+    symlinkSync(
+      path.join(root, 'node_modules', name),
+      path.join(out, 'node_modules', name),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    )
+  }
 
   execFileSync(process.execPath, ['--test', path.join(out, 'tests')], {
     cwd: out,

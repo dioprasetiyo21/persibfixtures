@@ -180,11 +180,76 @@
   }
 }
 
+/* ── Season statistics entrance animations ──────────────────────────────── */
+/* The panel's data-season-enter flag flips on first view and on every page
+   switch, so these entrances replay without any JavaScript timers. */
+@keyframes season-row-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes season-row-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes season-result-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-season-enter='true'] .season-row-enter-left {
+  animation: season-row-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-season-enter='true'] .season-row-enter-right {
+  animation: season-row-in-right 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-season-enter='true'] .season-result-rise {
+  animation: season-result-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-season-enter='true'] .season-row-enter-left,
+  [data-season-enter='true'] .season-row-enter-right,
+  [data-season-enter='true'] .season-result-rise {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media print {
   @page { size: A4 landscape; margin: 8mm; }
   html, body { background: #fff !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .no-print { display: none !important; }
+  [data-season-enter] .season-row-enter-left,
+  [data-season-enter] .season-row-enter-right,
+  [data-season-enter] .season-result-rise {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
   .print-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6mm !important; overflow: visible !important; }
   .print-grid > * { width: auto !important; break-inside: avoid; }
 }

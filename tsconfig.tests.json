@@ -16,6 +16,7 @@
     "lib/**/*.ts",
     "hooks/**/*.ts",
     "components/language-provider.tsx",
+    "components/season-statistics-card.tsx",
     "tests/**/*.ts"
   ],
   "exclude": ["node_modules", ".next"]

@@ -58,11 +58,11 @@ export function MonthGrid({
       id={`month-${monthKey}`}
       aria-label={monthLabel(monthKey, 'long', locale)}
       className={cn(
-        'scroll-mt-40 overflow-hidden rounded-md border border-navy bg-card shadow-[0_1px_2px_rgba(10,35,80,0.08),0_4px_16px_-8px_rgba(10,35,80,0.25)] transition-shadow',
+        'flex h-full flex-col scroll-mt-40 overflow-hidden rounded-md border border-navy bg-card shadow-[0_1px_2px_rgba(10,35,80,0.08),0_4px_16px_-8px_rgba(10,35,80,0.25)] transition-shadow',
         highlighted && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
       )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-3 py-1.5 text-white">
+      <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-3 py-1.5 text-white">
         <h2
           className={cn(
             'font-display font-bold uppercase tracking-wide',
@@ -98,7 +98,7 @@ export function MonthGrid({
           </span>
         </div>
       </header>
-      <table className="w-full table-fixed border-collapse">
+      <table className="w-full flex-1 table-fixed border-collapse">
         <thead>
           <tr className="bg-navy-2">
             {['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => (
