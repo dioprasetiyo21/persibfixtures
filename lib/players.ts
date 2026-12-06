@@ -63,6 +63,12 @@ export const PLAYERS: readonly PlayerRecord[] = [
     aliases: [],
   },
   {
+    // Scorer spelling recorded in sl-12 (Pekan 12) notes on 6 Dec 2026.
+    id: 'gabriel-donatien-mutombo-kupa',
+    displayName: 'Gabriel Donatien Mutombo Kupa',
+    aliases: [],
+  },
+  {
     // Acl-01 (AFC) lists "Júlio César"; sl-05 (I-League) lists
     // "Julio Cesar De Freitas Filho". The existing sync merge rule in
     // lib/sync/notes.ts (`samePlayer`) already treats the short name as a

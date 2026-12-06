@@ -64,18 +64,18 @@ test('all three page states render the expected content', () => {
   const results = render(2)
   assert.equal(activePage(results), 'results')
   assert.match(results, /translateX\(-200%\)/)
-  assert.match(pageSlice(results, 'results'), /Wins 15, draws 1, losses 4/)
+  assert.match(pageSlice(results, 'results'), /Wins 16, draws 1, losses 4/)
 })
 
 test('the goals page uses a shared bar scale and shows goal difference', () => {
   const goals = pageSlice(render(1), 'goals')
 
   assert.match(goals, /Goal Difference/)
-  assert.match(goals, /\+23/)
-  assert.match(goals, />39</)
-  assert.match(goals, />16</)
+  assert.match(goals, /\+25/)
+  assert.match(goals, />42</)
+  assert.match(goals, />17</)
   assert.match(goals, /width:100%/)
-  assert.match(goals, /width:41\.025/)
+  assert.match(goals, /width:40\.476/)
 })
 
 test('zero-goal competitions keep the bars safe and the difference honest', () => {
@@ -88,22 +88,22 @@ test('zero-goal competitions keep the bars safe and the difference honest', () =
 
 test('the server-rendered card exposes final animation values, never a partial count', () => {
   const scorers = pageSlice(render(0), 'scorers')
-  for (const goal of ['>9<', '>8<', '>7<', '>4<', '>2<']) {
+  for (const goal of ['>10<', '>8<', '>4<', '>2<']) {
     assert.match(scorers, new RegExp(goal))
   }
 
   const goals = pageSlice(render(1), 'goals')
-  assert.match(goals, />39</)
-  assert.match(goals, />16</)
-  assert.match(goals, /\+23/)
+  assert.match(goals, />42</)
+  assert.match(goals, />17</)
+  assert.match(goals, /\+25/)
 
   const results = pageSlice(render(2), 'results')
-  for (const value of ['>15<', '>1<', '>4<']) {
+  for (const value of ['>16<', '>1<', '>4<']) {
     assert.match(results, new RegExp(value))
   }
-  assert.match(results, /width:75%/)
-  assert.match(results, /width:5%/)
-  assert.match(results, /width:20%/)
+  assert.match(results, /width:76\.190/)
+  assert.match(results, /width:4\.761/)
+  assert.match(results, /width:19\.047/)
 })
 
 test('the top scorers page has five aligned person-icon rows', () => {
@@ -174,16 +174,16 @@ test('the card keeps a fixed full-height, overflow-hidden layout with a bottom t
 
 test('statistics still follow the competition filter, independently of layout', () => {
   const all = render(0, 'ALL')
-  assert.match(all, /Wins 15, draws 1, losses 4/)
-  assert.match(pageSlice(all, 'goals'), />39</)
-  assert.match(pageSlice(all, 'goals'), />16</)
+  assert.match(all, /Wins 16, draws 1, losses 4/)
+  assert.match(pageSlice(all, 'goals'), />42</)
+  assert.match(pageSlice(all, 'goals'), />17</)
 
   const superLeague = render(0, 'SL')
   assert.match(superLeague, /Super League/)
-  assert.match(superLeague, /Wins 6, draws 1, losses 4/)
-  assert.match(pageSlice(superLeague, 'goals'), />19</)
-  assert.match(pageSlice(superLeague, 'goals'), />13</)
-  assert.doesNotMatch(superLeague, /Wins 15, draws 1, losses 4/)
+  assert.match(superLeague, /Wins 7, draws 1, losses 4/)
+  assert.match(pageSlice(superLeague, 'goals'), />22</)
+  assert.match(pageSlice(superLeague, 'goals'), />14</)
+  assert.doesNotMatch(superLeague, /Wins 16, draws 1, losses 4/)
 
   const piala = render(0, 'PI')
   assert.match(piala, /Piala Indonesia/)
