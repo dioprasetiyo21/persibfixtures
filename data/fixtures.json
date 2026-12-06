@@ -4,7 +4,7 @@
     "season": "2026/2027",
     "seasonStart": "2026-08",
     "seasonEnd": "2027-06",
-    "lastUpdated": "2026-12-02T19:44:59+07:00",
+    "lastUpdated": "2026-12-06T20:32:08+07:00",
     "timezone": "Asia/Jakarta",
     "notes": "Fixtures researched from official club and competition channels and Indonesian sports media on 7 Nov 2026. Kickoff times marked provisional come from the user-supplied reference schedule and await official confirmation. Knockout fixtures depend on qualification and draws."
   },
@@ -37,7 +37,7 @@
     {"id":"acl-05","competition":"ACL2","round":"Group E · Matchday 5","date":"2026-11-25","kickoff":"19:15","kickoffConfirmed":false,"opponent":"FC Seoul","venueType":"home","stadium":"Stadion Gelora Bandung Lautan Api","status":"finished","sourceKey":"afc","verifiedAt":"2026-11-26","score":{"persib":3,"opponent":1},"notes":"Goals: Mariano Peralta 6', Leonardo Ruiz 37' (Seoul), Luka Menalo 41', Beckham Putra 78'. Secured top spot in Group E."},
     {"id":"sl-11","competition":"SL","round":"Putaran 1 · Pekan 11","date":"2026-11-29","kickoff":"15:30","kickoffConfirmed":true,"opponent":"Persita Tangerang","venueType":"away","stadium":"Banten International Stadium","status":"finished","sourceKey":"ileague","verifiedAt":"2026-11-29","score":{"persib":1,"opponent":2},"notes":"Goals: Beckham Putra Nugraha 44', Hokky Caraka Bintang Brilliant (2) 45', 53' (Persita)."},
     {"id":"acl-06","competition":"ACL2","round":"Group E · Matchday 6","date":"2026-12-02","kickoff":"17:00","kickoffConfirmed":false,"opponent":"The Cong-Viettel","venueType":"away","stadium":"Hang Day Stadium","city":"Hanoi, Vietnam","status":"finished","sourceKey":"afc","verifiedAt":"2026-12-02","score":{"persib":1,"opponent":0},"notes":"Goals: Uilliam Barros 30'."},
-    {"id":"sl-12","competition":"SL","round":"Putaran 1 · Pekan 12","date":"2026-12-06","kickoff":"15:30","kickoffConfirmed":true,"opponent":"Persebaya Surabaya","venueType":"away","stadium":"Stadion Gelora Bung Tomo","status":"scheduled","sourceKey":"ileague","verifiedAt":"2026-11-15"},
+    {"id":"sl-12","competition":"SL","round":"Putaran 1 · Pekan 12","date":"2026-12-06","kickoff":"15:30","kickoffConfirmed":true,"opponent":"Persebaya Surabaya","venueType":"away","stadium":"Stadion Gelora Bung Tomo","status":"finished","sourceKey":"ileague","verifiedAt":"2026-12-06","score":{"persib":3,"opponent":1},"notes":"Goals: Francisco Israel Rivera Davalos 45' (pen, Persebaya Surabaya), Gabriel Donatien Mutombo Kupa 48', Luka Menalo (2) 78', 81'."},
     {"id":"acc-03","competition":"ACC","round":"Group B · Matchday 3","date":"2026-12-10","kickoff":"18:30","kickoffConfirmed":true,"opponent":"Lion City Sailors","venueType":"away","stadium":"Jalan Besar Stadium","city":"Singapore","status":"scheduled","sourceKey":"acc","verifiedAt":"2026-11-15"},
     {"id":"sl-13","competition":"SL","round":"Putaran 1 · Pekan 14","date":"2026-12-14","kickoff":"19:00","kickoffConfirmed":true,"opponent":"PSS Sleman","venueType":"home","stadium":"Stadion Gelora Bandung Lautan Api","status":"scheduled","sourceKey":"ileague","verifiedAt":"2026-11-15"},
     {"id":"acc-04","competition":"ACC","round":"Group B · Matchday 4","date":"2026-12-17","kickoff":"19:00","kickoffConfirmed":true,"opponent":"Johor Darul Ta'zim","venueType":"home","stadium":"Stadion Gelora Bandung Lautan Api","status":"scheduled","sourceKey":"acc","verifiedAt":"2026-11-15"},
