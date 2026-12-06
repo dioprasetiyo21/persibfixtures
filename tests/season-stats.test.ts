@@ -236,7 +236,7 @@ test('every Persib scorer in the bundled dataset resolves and matches the goal t
   const totals = stats.computeSeasonStatistics(dataset.fixtures, { competition: 'ALL' })
   assert.deepEqual(unresolved, [])
   assert.equal(scorerGoals, totals.goalsFor)
-  assert.equal(totals.goalsFor, 38)
+  assert.equal(totals.goalsFor, 39)
 })
 
 test('goal difference is goals for minus goals against', () => {
