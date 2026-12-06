@@ -26,6 +26,7 @@ const TEAM_LOGOS: Record<string, string> = {
   'FC Seoul': '/logos/sm/acl2-seoul.png',
   'The Cong-Viettel': '/logos/sm/acl2-thecong.png',
   'Melbourne Victory': '/logos/sm/acl2-melbourn.png',
+  'Manila Digger FC': '/logos/sm/acl2-manila.png',
 }
 
 export function teamLogo(name: string): string | null {
