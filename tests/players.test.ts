@@ -97,6 +97,63 @@ test('the audited Júlio César variants share one stable id', () => {
   }
 })
 
+test('the expanded registry keeps unique, sorted ids and the full squad', () => {
+  const additions: Array<[string, string]> = [
+    ['Gakuto Notsuda', 'gakuto-notsuda'],
+    ['Luciano Guaycochea', 'luciano-guaycochea'],
+    ['Sandy Walsh', 'sandy-walsh'],
+    ['Ragnar Oratmangoen', 'ragnar-oratmangoen'],
+    ['Danijel Loncar', 'danijel-loncar'],
+    ['Eliano Reijnders', 'eliano-reijnders'],
+    ['Ikhwan Tanamal', 'ikhwan-tanamal'],
+    ['Kakang Rudianto', 'kakang-rudianto'],
+    ['Dedi Kusnandar', 'dedi-kusnandar'],
+    ['Nazriel Alfaro', 'nazriel-alfaro'],
+    ['Rafi Rasyiq', 'rafi-rasyiq'],
+    ['Athaya Zahran', 'athaya-zahran'],
+  ]
+
+  for (const player of players.PLAYERS) {
+    assert.match(player.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `${player.id} should be kebab-case`)
+  }
+
+  for (const [displayName, id] of additions) {
+    const matches = players.PLAYERS.filter((player) => player.id === id)
+    assert.equal(matches.length, 1, `${id} should be registered exactly once`)
+    assert.equal(matches[0].displayName, displayName)
+    assert.ok(Array.isArray(matches[0].aliases))
+  }
+
+  const ids = players.PLAYERS.map((player) => player.id)
+  assert.equal(new Set(ids).size, ids.length, 'player ids must stay unique')
+  assert.deepEqual(ids, [...ids].sort(), 'player ids must stay sorted')
+})
+
+test('the supplied squad additions resolve to their canonical ids', () => {
+  const additions: Array<[string, string]> = [
+    ['Gakuto Notsuda', 'gakuto-notsuda'],
+    ['Luciano Guaycochea', 'luciano-guaycochea'],
+    ['Sandy Walsh', 'sandy-walsh'],
+    ['Ragnar Oratmangoen', 'ragnar-oratmangoen'],
+    ['Danijel Loncar', 'danijel-loncar'],
+    ['Eliano Reijnders', 'eliano-reijnders'],
+    ['Ikhwan Tanamal', 'ikhwan-tanamal'],
+    ['Kakang Rudianto', 'kakang-rudianto'],
+    ['Dedi Kusnandar', 'dedi-kusnandar'],
+    ['Nazriel Alfaro', 'nazriel-alfaro'],
+    ['Rafi Rasyiq', 'rafi-rasyiq'],
+    ['Athaya Zahran', 'athaya-zahran'],
+  ]
+
+  for (const [displayName, id] of additions) {
+    const resolution = players.resolvePlayerName(displayName)
+    assert.equal(resolution.status, 'resolved', `${displayName} should resolve`)
+    if (resolution.status === 'resolved') {
+      assert.equal(resolution.player.id, id)
+    }
+  }
+})
+
 test('every audited scorer spelling resolves through the real registry', () => {
   const aliases = [
     'Balša Sekulic',

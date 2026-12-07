@@ -48,6 +48,11 @@ export const PLAYERS: readonly PlayerRecord[] = [
     aliases: ['Adam Alis', 'A. Alis'],
   },
   {
+    id: 'athaya-zahran',
+    displayName: 'Athaya Zahran',
+    aliases: [],
+  },
+  {
     id: 'balsa-sekulic',
     displayName: 'Balša Sekulic',
     aliases: ['Balsa Sekulic', 'B. Sekulić', 'B. Sekulic'],
@@ -63,9 +68,34 @@ export const PLAYERS: readonly PlayerRecord[] = [
     aliases: [],
   },
   {
+    id: 'danijel-loncar',
+    displayName: 'Danijel Loncar',
+    aliases: [],
+  },
+  {
+    id: 'dedi-kusnandar',
+    displayName: 'Dedi Kusnandar',
+    aliases: [],
+  },
+  {
+    id: 'eliano-reijnders',
+    displayName: 'Eliano Reijnders',
+    aliases: [],
+  },
+  {
     // Scorer spelling recorded in sl-12 (Pekan 12) notes on 6 Dec 2026.
     id: 'gabriel-donatien-mutombo-kupa',
     displayName: 'Gabriel Donatien Mutombo Kupa',
+    aliases: [],
+  },
+  {
+    id: 'gakuto-notsuda',
+    displayName: 'Gakuto Notsuda',
+    aliases: [],
+  },
+  {
+    id: 'ikhwan-tanamal',
+    displayName: 'Ikhwan Tanamal',
     aliases: [],
   },
   {
@@ -77,6 +107,16 @@ export const PLAYERS: readonly PlayerRecord[] = [
     id: 'julio-cesar',
     displayName: 'Júlio César',
     aliases: ['Julio Cesar', 'Julio Cesar De Freitas Filho'],
+  },
+  {
+    id: 'kakang-rudianto',
+    displayName: 'Kakang Rudianto',
+    aliases: [],
+  },
+  {
+    id: 'luciano-guaycochea',
+    displayName: 'Luciano Guaycochea',
+    aliases: [],
   },
   {
     id: 'luka-menalo',
@@ -94,8 +134,28 @@ export const PLAYERS: readonly PlayerRecord[] = [
     aliases: ['Mariano Ezequiel Peralta Bauer', 'M. Peralta'],
   },
   {
+    id: 'nazriel-alfaro',
+    displayName: 'Nazriel Alfaro',
+    aliases: [],
+  },
+  {
     id: 'patricio-martin-matricardi',
     displayName: 'Patricio Martin Matricardi',
+    aliases: [],
+  },
+  {
+    id: 'rafi-rasyiq',
+    displayName: 'Rafi Rasyiq',
+    aliases: [],
+  },
+  {
+    id: 'ragnar-oratmangoen',
+    displayName: 'Ragnar Oratmangoen',
+    aliases: [],
+  },
+  {
+    id: 'sandy-walsh',
+    displayName: 'Sandy Walsh',
     aliases: [],
   },
   {

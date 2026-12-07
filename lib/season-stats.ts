@@ -1,5 +1,5 @@
 import { hasValidScore, matchesCompetition, resultCounts, type ResultCounts } from './fixtures'
-import { resolvePlayerName } from './players'
+import { resolvePlayerName, type PlayerResolution } from './players'
 import type { CompetitionId, Fixture } from './types'
 
 /**
@@ -25,11 +25,32 @@ export interface ScorerRow {
   goals: number
 }
 
+/** A scorer name the registry could not map to exactly one player. */
+export interface ScorerDiagnostic {
+  fixtureId: string
+  competition: CompetitionId
+  rawName: string
+  normalizedName: string
+  status: 'unresolved' | 'ambiguous'
+  candidatePlayerIds: string[]
+}
+
+/**
+ * Stable leaderboard identity for a scorer outside the registry. The full
+ * normalized name keeps different names apart, and the prefix keeps fallbacks
+ * from ever colliding with a registered player id.
+ */
+export function fallbackScorerId(normalizedName: string): string {
+  const slug = normalizedName.trim().replace(/\s+/g, '-')
+  return `name:${slug || 'unknown'}`
+}
+
 export interface SeasonStatistics {
   goalsFor: number
   goalsAgainst: number
   results: ResultCounts
   topScorers: ScorerRow[]
+  diagnostics: ScorerDiagnostic[]
 }
 
 /** Goal difference for the completed fixtures in scope: goals for minus against. */
@@ -54,6 +75,11 @@ export function topScorerRows(
 export interface SeasonStatisticsOptions {
   competition?: CompetitionId | 'ALL'
   limit?: number
+  /**
+   * Resolver override for tests and alternate registries. Production callers
+   * use the shared registry resolver by default.
+   */
+  resolvePlayer?: (rawName: string) => PlayerResolution
 }
 
 const MINUTE_RE = /\d{1,3}(?:\+\d{1,2})?'/g
@@ -182,21 +208,52 @@ export function computeSeasonStatistics(
   }
 
   const byPlayer = new Map<string, ScorerRow>()
+  const diagnostics: ScorerDiagnostic[] = []
+  const diagnosed = new Set<string>()
+  const resolve = options.resolvePlayer ?? resolvePlayerName
 
   for (const fixture of completed) {
     for (const goal of parseGoalsNote(fixture.notes)) {
       if (goal.opponentTag || goal.ownGoal) continue
 
-      const resolution = resolvePlayerName(goal.playerName)
-      if (resolution.status !== 'resolved') continue
+      const resolution = resolve(goal.playerName)
+      let playerId: string
+      let displayName: string
 
-      const existing = byPlayer.get(resolution.player.id)
+      if (resolution.status === 'resolved') {
+        playerId = resolution.player.id
+        displayName = resolution.player.displayName
+      } else {
+        // Unknown and ambiguous names still count. The fallback id is derived
+        // only from the normalized full name, so distinct names never merge and
+        // an ambiguous name is never guessed into one of its candidates.
+        playerId = fallbackScorerId(resolution.normalized)
+        displayName = goal.playerName.replace(/\s+/g, ' ').trim()
+
+        const diagnosisKey = `${fixture.id}\u0000${resolution.status}\u0000${resolution.normalized}`
+        if (!diagnosed.has(diagnosisKey)) {
+          diagnosed.add(diagnosisKey)
+          diagnostics.push({
+            fixtureId: fixture.id,
+            competition: fixture.competition,
+            rawName: goal.playerName,
+            normalizedName: resolution.normalized,
+            status: resolution.status,
+            candidatePlayerIds:
+              resolution.status === 'ambiguous'
+                ? resolution.candidates.map((candidate) => candidate.id)
+                : [],
+          })
+        }
+      }
+
+      const existing = byPlayer.get(playerId)
       if (existing) {
         existing.goals += goal.count
       } else {
-        byPlayer.set(resolution.player.id, {
-          playerId: resolution.player.id,
-          displayName: resolution.player.displayName,
+        byPlayer.set(playerId, {
+          playerId,
+          displayName,
           goals: goal.count,
         })
       }
@@ -212,5 +269,6 @@ export function computeSeasonStatistics(
     goalsAgainst,
     results: resultCounts(completed),
     topScorers,
+    diagnostics,
   }
 }

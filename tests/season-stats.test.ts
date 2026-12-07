@@ -40,6 +40,19 @@ function finished(
   })
 }
 
+function parsedPersibGoals(notes: string | undefined): number {
+  return stats
+    .parseGoalsNote(notes)
+    .filter((entry) => !entry.opponentTag && !entry.ownGoal)
+    .reduce((total, entry) => total + entry.count, 0)
+}
+
+function resolveWithoutRagnar() {
+  return players.createPlayerResolver(
+    players.PLAYERS.filter((player) => player.id !== 'ragnar-oratmangoen'),
+  )
+}
+
 test('parser handles a brace with a minute list as one entry', () => {
   const entries = stats.parseGoalsNote("Goals: B. Sekulić (2) 12', 66'.")
   assert.equal(entries.length, 1)
@@ -172,6 +185,125 @@ test('aliases aggregate into one player and are never double counted', () => {
   assert.equal(result.topScorers.filter((row) => row.playerId === 'julio-cesar').length, 1)
 })
 
+test('a registered player still resolves to the canonical identity', () => {
+  const result = stats.computeSeasonStatistics([
+    finished('sc-1', 3, 0, "Goals: Ragnar Oratmangoen (3) 10', 45', 80'."),
+  ])
+
+  assert.deepEqual(result.topScorers, [
+    { playerId: 'ragnar-oratmangoen', displayName: 'Ragnar Oratmangoen', goals: 3 },
+  ])
+  assert.deepEqual(result.diagnostics, [])
+})
+
+test('an unregistered scorer still counts under a deterministic fallback identity', () => {
+  // The realistic hat-trick example must work even when Ragnar is missing from
+  // the registry, so this calculation uses a resolver without his record.
+  const result = stats.computeSeasonStatistics(
+    [finished('sc-1', 3, 0, "Goals: Ragnar Oratmangoen (3) 10', 45', 80'.")],
+    { resolvePlayer: resolveWithoutRagnar() },
+  )
+
+  assert.deepEqual(result.topScorers, [
+    { playerId: 'name:ragnar-oratmangoen', displayName: 'Ragnar Oratmangoen', goals: 3 },
+  ])
+  assert.equal(result.diagnostics.length, 1)
+  assert.equal(result.diagnostics[0].status, 'unresolved')
+  assert.equal(result.diagnostics[0].normalizedName, 'ragnar oratmangoen')
+})
+
+test('an ambiguous name counts separately and is never merged into a candidate', () => {
+  const resolve = players.createPlayerResolver([
+    { id: 'alex-silva', displayName: 'Alex Silva', aliases: [] },
+    { id: 'andre-silva', displayName: 'Andre Silva', aliases: [] },
+  ])
+  const result = stats.computeSeasonStatistics(
+    [finished('amb-1', 2, 0, "Goals: A. Silva (2) 10', 70'.")],
+    { resolvePlayer: resolve },
+  )
+
+  assert.deepEqual(result.topScorers, [
+    { playerId: 'name:a-silva', displayName: 'A. Silva', goals: 2 },
+  ])
+  assert.deepEqual(result.diagnostics, [
+    {
+      fixtureId: 'amb-1',
+      competition: 'SL',
+      rawName: 'A. Silva',
+      normalizedName: 'a silva',
+      status: 'ambiguous',
+      candidatePlayerIds: ['alex-silva', 'andre-silva'],
+    },
+  ])
+})
+
+test('diagnostics report unresolved names and ambiguous candidates with context', () => {
+  const resolve = players.createPlayerResolver([
+    { id: 'alex-silva', displayName: 'Alex Silva', aliases: [] },
+    { id: 'andre-silva', displayName: 'Andre Silva', aliases: [] },
+  ])
+  const result = stats.computeSeasonStatistics(
+    [
+      finished('sc-unresolved', 1, 0, "Goals: Unknown Trialist 9'.", 'ACL2'),
+      finished('sc-ambiguous', 1, 0, "Goals: A. Silva 10'."),
+    ],
+    { resolvePlayer: resolve },
+  )
+
+  assert.deepEqual(result.diagnostics, [
+    {
+      fixtureId: 'sc-unresolved',
+      competition: 'ACL2',
+      rawName: 'Unknown Trialist',
+      normalizedName: 'unknown trialist',
+      status: 'unresolved',
+      candidatePlayerIds: [],
+    },
+    {
+      fixtureId: 'sc-ambiguous',
+      competition: 'SL',
+      rawName: 'A. Silva',
+      normalizedName: 'a silva',
+      status: 'ambiguous',
+      candidatePlayerIds: ['alex-silva', 'andre-silva'],
+    },
+  ])
+})
+
+test('fallback rows aggregate repeated goals and stay deterministic', () => {
+  const fixtures = [
+    finished('d-1', 3, 0, "Goals: Ragnar Oratmangoen (3) 10', 45', 80'."),
+    finished('d-2', 1, 0, "Goals: Ragnar Oratmangoen 30'."),
+  ]
+  const resolve = resolveWithoutRagnar()
+
+  const first = stats.computeSeasonStatistics(fixtures, { resolvePlayer: resolve })
+  const second = stats.computeSeasonStatistics(fixtures, { resolvePlayer: resolve })
+
+  assert.deepEqual(first, second)
+  assert.deepEqual(first.topScorers, [
+    { playerId: 'name:ragnar-oratmangoen', displayName: 'Ragnar Oratmangoen', goals: 4 },
+  ])
+  assert.equal(stats.fallbackScorerId('ragnar oratmangoen'), 'name:ragnar-oratmangoen')
+  assert.notEqual(stats.fallbackScorerId('ragnar oratmangoen'), stats.fallbackScorerId('ragnar oratmangoen jr'))
+})
+
+test('similar surnames are never merged into a registered player', () => {
+  const result = stats.computeSeasonStatistics([
+    finished('s-1', 1, 0, "Goals: Luka Menalo 10'."),
+    finished('s-2', 1, 0, "Goals: Luka Menalovic 20'."),
+  ])
+
+  assert.deepEqual(
+    result.topScorers.map((row) => row.playerId).sort(),
+    ['luka-menalo', 'name:luka-menalovic'],
+  )
+  assert.deepEqual(
+    result.diagnostics.map((diagnostic) => diagnostic.normalizedName),
+    ['luka menalovic'],
+  )
+})
+
 test('own goals and opponent-tagged goals are excluded from the tally', () => {
   const result = stats.computeSeasonStatistics([
     finished('acl-04', 2, 1, "Goals: Júlio César 71' (OG, Melbourne Victory)."),
@@ -216,25 +348,25 @@ test('top five ranks by goals then player id for deterministic ties', () => {
   ])
 })
 
-test('every Persib scorer in the bundled dataset resolves and matches the goal total', () => {
+test('the bundled dataset keeps notes goals equal to the Persib score', () => {
   const finishedFixtures = dataset.fixtures.filter(
     (item) => item.status === 'finished' && item.score,
   )
-  const unresolved: string[] = []
+  const mismatches: string[] = []
   let scorerGoals = 0
 
   for (const item of finishedFixtures) {
-    for (const entry of stats.parseGoalsNote(item.notes)) {
-      if (entry.opponentTag || entry.ownGoal) continue
-      scorerGoals += entry.count
-      if (players.resolvePlayerName(entry.playerName).status !== 'resolved') {
-        unresolved.push(`${item.id}: ${entry.playerName}`)
-      }
+    const parsed = parsedPersibGoals(item.notes)
+    scorerGoals += parsed
+    if (item.score && parsed !== item.score.persib) {
+      mismatches.push(
+        `${item.id}: notes list ${parsed} Persib goal(s) but the score says ${item.score.persib} — "${item.notes ?? ''}"`,
+      )
     }
   }
 
   const totals = stats.computeSeasonStatistics(dataset.fixtures, { competition: 'ALL' })
-  assert.deepEqual(unresolved, [])
+  assert.deepEqual(mismatches, [], mismatches.join('\n'))
   assert.equal(scorerGoals, totals.goalsFor)
   assert.equal(totals.goalsFor, 42)
 })
@@ -273,5 +405,6 @@ test('a competition with no completed matches returns an honest empty state', ()
     goalsAgainst: 0,
     results: { w: 0, d: 0, l: 0, finished: 0 },
     topScorers: [],
+    diagnostics: [],
   })
 })
