@@ -2,7 +2,7 @@
 
 **One Club. One Calendar. Every Match Matters.**
 
-A fan-made match center for **Persib Bandung**, bringing fixtures, results, match information, statistics, and video highlights together in one place.
+A fan-made match center for **Persib Bandung**, bringing fixtures, results, match information, season statistics, and video highlights together in one place.
 
 🌐 **Live website:** https://persibfixtures.vercel.app/
 
@@ -10,30 +10,49 @@ A fan-made match center for **Persib Bandung**, bringing fixtures, results, matc
 
 ## ⚽ Overview
 
-Persib Fixtures follows Persib Bandung throughout the 2026/2027 season, across domestic and international competitions. The calendar is designed to make the season easy to follow, while keeping match details and supporting information close at hand.
+Persib Fixtures follows Persib Bandung throughout the 2026/2027 season, across domestic and international competitions. From the full-season calendar to individual match details and season statistics, everything is designed to make following Persib's journey easier.
 
 The project is independently developed for Bobotoh and is not officially affiliated with Persib Bandung.
 
 ## ✨ Features
 
 ### 📅 Follow the season
-- **Season calendar** — Browse fixtures by date, month, and competition.
-- **Competition filters** — Focus on a specific competition.
+- **Full Season view** — Browse the entire season in a calendar layout.
+- **Monthly Calendar** — Focus on fixtures month by month.
+- **Competition filters** — Filter fixtures and season statistics by competition.
 - **Match search** — Find opponents and fixtures quickly.
-- **Match details** — View available match information, results, and venue details.
 - **WIB kickoff times** — Match times use Western Indonesian Time (Asia/Jakarta).
 
-### 🎥 Match information
-- **Score refresh** — Retrieve and synchronize completed match scores.
-- **Schedule refresh** — Check for fixture updates from supported sources.
-- **Review before publishing** — Preview proposed changes before confirming them.
-- **Match statistics** — View statistics when data is available.
+### 📊 Season Statistics
+- **Top Scorers** — View the five leading Persib goal scorers.
+- **Goal Statistics** — Track Goals For, Goals Against, and Goal Difference.
+- **Match Results** — See the season's wins, draws, and losses.
+- **Interactive navigation** — Switch between three statistics pages using dot navigation.
+- **Competition-aware statistics** — Statistics update when a competition filter is selected.
+
+### 🏟️ Match Details
+- **Match information** — View available match details, scores, dates, rounds, and venues.
+- **Team crests** — Display team logos in calendar entries and match details.
+- **Detailed match statistics** — Compare available team statistics when supported data is available.
 - **Match highlights** — Review YouTube highlight suggestions or provide a manual video URL.
 - **Video playback** — Watch supported highlights on the site, with a YouTube fallback when embedding is unavailable.
+
+### 🎨 Personalization
+- **Three languages** — English, Bahasa Indonesia, and Basa Sunda.
+- **Theme selection** — Choose Light, Dark, or System appearance.
+- **Responsive interface** — Calendar and statistics layouts adapt to different screen sizes.
 
 ### 📤 Take the data with you
 - **CSV export** — Export fixture data for spreadsheets and analysis.
 - **ICS export** — Add fixtures to compatible calendar applications.
+
+## 🔄 Data & Statistics
+
+- **Verified scores** — Season goals and match results are calculated from completed fixture scores.
+- **Player registry** — Stable player identities and aliases keep scorer records consistent.
+- **Scorer fallback** — New or unregistered scorer names can still appear in the leaderboard without being discarded.
+- **Scorer diagnostics** — Unresolved or ambiguous names are reported for later review.
+- **Goal validation** — Tests check that scorer notes remain consistent with completed match scores.
 
 ## 🔐 Admin refresh workflow
 
@@ -94,11 +113,11 @@ Set environment variables in the deployment environment (for example, Vercel) or
 ```text
 persibfixtures/
 ├── app/          # Application pages and API routes
-├── components/   # Calendar, match details, sync, and highlight UI
+├── components/   # Calendar, statistics, match details, and admin UI
 ├── hooks/        # Client-side data and admin sync hooks
-├── lib/          # Shared logic, data sources, authentication, and sync
+├── lib/          # Shared logic, data sources, player registry, and sync
 ├── data/         # Fixture, result, and highlight datasets
-├── public/       # Static assets
+├── public/       # Static assets and team logos
 ├── tests/        # Runtime and feature tests
 └── package.json  # Dependencies and scripts
 ```
