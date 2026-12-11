@@ -9,12 +9,20 @@ const { SeasonStatisticsCard } = require('../components/season-statistics-card')
 const dataset = require('../data/fixtures.json') as { fixtures: Fixture[] }
 
 function render(initialPage = 0, competition: CompetitionId | 'ALL' = 'ALL') {
+  return renderWithFixtures(dataset.fixtures, initialPage, competition)
+}
+
+function renderWithFixtures(
+  fixtures: Fixture[],
+  initialPage = 0,
+  competition: CompetitionId | 'ALL' = 'ALL',
+) {
   return renderToStaticMarkup(
     createElement(
       LanguageProvider,
       null,
       createElement(SeasonStatisticsCard, {
-        fixtures: dataset.fixtures,
+        fixtures,
         competition,
         initialPage,
       }),
@@ -64,18 +72,18 @@ test('all three page states render the expected content', () => {
   const results = render(2)
   assert.equal(activePage(results), 'results')
   assert.match(results, /translateX\(-200%\)/)
-  assert.match(pageSlice(results, 'results'), /Wins 16, draws 1, losses 4/)
+  assert.match(pageSlice(results, 'results'), /Wins 16, draws 1, losses 5/)
 })
 
 test('the goals page uses a shared bar scale and shows goal difference', () => {
   const goals = pageSlice(render(1), 'goals')
 
   assert.match(goals, /Goal Difference/)
-  assert.match(goals, /\+25/)
+  assert.match(goals, /\+22/)
   assert.match(goals, />42</)
-  assert.match(goals, />17</)
+  assert.match(goals, />20</)
   assert.match(goals, /width:100%/)
-  assert.match(goals, /width:40\.476/)
+  assert.match(goals, /width:47\.619/)
 })
 
 test('zero-goal competitions keep the bars safe and the difference honest', () => {
@@ -94,24 +102,25 @@ test('the server-rendered card exposes final animation values, never a partial c
 
   const goals = pageSlice(render(1), 'goals')
   assert.match(goals, />42</)
-  assert.match(goals, />17</)
-  assert.match(goals, /\+25/)
+  assert.match(goals, />20</)
+  assert.match(goals, /\+22/)
 
   const results = pageSlice(render(2), 'results')
-  for (const value of ['>16<', '>1<', '>4<']) {
+  for (const value of ['>16<', '>1<', '>5<']) {
     assert.match(results, new RegExp(value))
   }
-  assert.match(results, /width:76\.190/)
-  assert.match(results, /width:4\.761/)
-  assert.match(results, /width:19\.047/)
+  assert.match(results, /width:72\.727/)
+  assert.match(results, /width:4\.545/)
+  assert.match(results, /width:22\.727/)
 })
 
-test('the top scorers page has five aligned person-icon rows', () => {
+test('the top scorers page shows five aligned rows with local portraits', () => {
   const markup = render(0)
   const scorers = pageSlice(markup, 'scorers')
 
   assert.equal(count(scorers, /<li/g), 5)
-  assert.equal(count(scorers, /lucide-user-round/g), 5)
+  assert.equal(count(scorers, /<img/g), 5)
+  assert.equal(count(scorers, /lucide-user-round/g), 0)
   assert.equal(count(scorers, /rounded-full/g) >= 5, true)
 
   for (const name of [
@@ -123,6 +132,44 @@ test('the top scorers page has five aligned person-icon rows', () => {
   ]) {
     assert.match(scorers, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   }
+
+  for (const id of [
+    'balsa-sekulic',
+    'luka-menalo',
+    'mariano-peralta',
+    'uilliam-barros-pereira',
+    'adam-alis-setyano',
+  ]) {
+    assert.match(scorers, new RegExp(id))
+  }
+})
+
+test('players without a portrait fall back to the UserRound icon', () => {
+  const fixtures: Fixture[] = [
+    {
+      id: 'no-portraits',
+      competition: 'SL',
+      round: 'Test',
+      date: '2026-12-01',
+      kickoff: '19:00',
+      kickoffConfirmed: true,
+      opponent: 'Test FC',
+      venueType: 'home',
+      stadium: null,
+      status: 'finished',
+      score: { persib: 5, opponent: 0 },
+      notes:
+        "Goals: Athaya Zahran 10', Dedi Kusnandar 20', Ragnar Oratmangoen 30', Sandy Walsh 40', Unknown Trialist 50'.",
+      source: { name: 'Test', url: 'https://example.test' },
+      verifiedAt: '2026-12-01',
+    },
+  ]
+
+  const scorers = pageSlice(renderWithFixtures(fixtures), 'scorers')
+  assert.equal(count(scorers, /<li/g), 5)
+  assert.equal(count(scorers, /<img/g), 0)
+  assert.equal(count(scorers, /lucide-user-round/g), 5)
+  assert.match(scorers, /Unknown Trialist/)
 })
 
 test('top scorer rows enter from alternating sides with a stagger', () => {
@@ -174,16 +221,16 @@ test('the card keeps a fixed full-height, overflow-hidden layout with a bottom t
 
 test('statistics still follow the competition filter, independently of layout', () => {
   const all = render(0, 'ALL')
-  assert.match(all, /Wins 16, draws 1, losses 4/)
+  assert.match(all, /Wins 16, draws 1, losses 5/)
   assert.match(pageSlice(all, 'goals'), />42</)
-  assert.match(pageSlice(all, 'goals'), />17</)
+  assert.match(pageSlice(all, 'goals'), />20</)
 
   const superLeague = render(0, 'SL')
   assert.match(superLeague, /Super League/)
   assert.match(superLeague, /Wins 7, draws 1, losses 4/)
   assert.match(pageSlice(superLeague, 'goals'), />22</)
   assert.match(pageSlice(superLeague, 'goals'), />14</)
-  assert.doesNotMatch(superLeague, /Wins 16, draws 1, losses 4/)
+  assert.doesNotMatch(superLeague, /Wins 16, draws 1, losses 5/)
 
   const piala = render(0, 'PI')
   assert.match(piala, /Piala Indonesia/)

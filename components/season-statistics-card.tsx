@@ -1,11 +1,13 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
+import Image from 'next/image'
 import { UserRound } from 'lucide-react'
 import { useAnimatedValue } from '@/hooks/use-animated-value'
 import { useInViewOnce } from '@/hooks/use-in-view'
 import { useLanguage } from '@/components/language-provider'
 import { COMPETITION_MAP } from '@/lib/competitions'
+import { playerPortrait } from '@/lib/player-portraits'
 import { resultLetter, resultName, translate, type Locale } from '@/lib/i18n'
 import {
   clampSeasonStatsPage,
@@ -276,6 +278,29 @@ function PageHeading({ children, aside }: { children: React.ReactNode; aside?: R
   )
 }
 
+/** Local portrait with a person-icon fallback for empty/unknown image slots. */
+function PlayerAvatar({ playerId }: { playerId: string | null }) {
+  const [failed, setFailed] = useState(false)
+  const src = playerId ? playerPortrait(playerId) : null
+
+  if (!src || failed) {
+    return <UserRound aria-hidden className="size-4" strokeWidth={1.75} />
+  }
+
+  return (
+    <Image
+      src={src}
+      alt=""
+      aria-hidden
+      width={32}
+      height={32}
+      sizes="32px"
+      className="size-full rounded-full object-cover"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 function TopScorersPage({
   locale,
   rows,
@@ -316,7 +341,7 @@ function TopScorersPage({
                   : 'bg-muted text-muted-foreground/50 ring-border/60',
               )}
             >
-              <UserRound aria-hidden className="size-4" strokeWidth={1.75} />
+              <PlayerAvatar playerId={row?.playerId ?? null} />
             </span>
             <span
               className={cn(

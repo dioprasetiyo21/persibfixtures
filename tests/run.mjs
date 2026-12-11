@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { cpSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,7 +35,13 @@ try {
 
   cpSync(path.join(root, 'data'), path.join(out, 'data'), { recursive: true })
 
-  const { mkdirSync } = await import('node:fs')
+  // Player portrait tests inspect the real filenames, not a hard-coded list.
+  const playerPortraits = path.join(root, 'public', 'players')
+  if (existsSync(playerPortraits)) {
+    mkdirSync(path.join(out, 'public'), { recursive: true })
+    cpSync(playerPortraits, path.join(out, 'public', 'players'), { recursive: true })
+  }
+
   mkdirSync(path.join(out, 'node_modules'), { recursive: true })
   mkdirSync(path.join(out, 'app'), { recursive: true })
   cpSync(path.join(root, 'app', 'globals.css'), path.join(out, 'app', 'globals.css'))
