@@ -272,7 +272,7 @@ test('stored cooldown is surfaced on skipped results and formatted in WIB', asyn
     sourceKey: 'ileague',
     verifiedAt: '2026-11-30',
   }
-  const cooldownUntil = '2026-12-14T05:06:08.592Z'
+  const cooldownUntil = '2027-06-14T05:06:08.592Z'
   const result = await search.findHighlightCandidates(
     [fixture],
     {
@@ -293,5 +293,5 @@ test('stored cooldown is surfaced on skipped results and formatted in WIB', asyn
   const skipped = result.preview.skipped.find((item) => item.fixtureId === 'fx-1')
   assert.equal(skipped?.nextSearchAfter, cooldownUntil)
   assert.equal(result.preview.candidates.length, 0)
-  assert.equal(formatWib(cooldownUntil), '14 Des 2026 12:06 WIB')
+  assert.equal(formatWib(cooldownUntil), '14 Jun 2027 12:06 WIB')
 })

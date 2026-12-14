@@ -91,7 +91,10 @@ export interface HighlightSkipped {
 export interface HighlightSearchInfo {
   enabled: boolean
   checked: number
+  /** Fixtures with at least one successful search.list response. */
   searched: number
+  /** Attempted search.list calls, including failed requests and fallback queries. */
+  searchCalls?: number
   skipped: number
   quotaExhaustedUntil?: string
   error?: string

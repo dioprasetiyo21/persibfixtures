@@ -7,10 +7,15 @@ import {
   youtubeSearch,
   youtubeSearchEnabled,
   youtubeVideos,
+  type YoutubeSearchItem,
   type YoutubeVideoItem,
 } from '@/lib/youtube/client'
 import { COMPETITION_MAP } from '@/lib/competitions'
-import { buildSearchQuery, scoreCandidate, searchQueryHash } from './query'
+import {
+  buildSearchQueries,
+  scoreCandidate,
+  searchQueryHash,
+} from './query'
 import type {
   HighlightCandidate,
   HighlightManualTarget,
@@ -28,20 +33,22 @@ import {
   watchUrl,
 } from './validate'
 
-const MAX_SEARCHES_PER_RUN = 12
+/** Hard cap on attempted search.list calls per refresh, including failures and fallbacks. */
+const MAX_SEARCH_CALLS_PER_RUN = 12
 export const MAX_MANUAL_TARGETS = 20
 const MAX_CANDIDATES_PER_FIXTURE = 3
-const MIN_CANDIDATE_SCORE = 28
-const LOOKBACK_DAYS = 3
-const LOOKAHEAD_DAYS = 45
+const MIN_CANDIDATE_SCORE = 45
+const SEARCH_RESULTS_PER_QUERY = 25
+const LOOKBACK_DAYS = 1
+const MIN_VIDEO_SECONDS = 20
+const MAX_VIDEO_SECONDS = 4 * 60 * 60
+const TARGET_REGION = 'ID'
 
-function isoOffset(date: string, days: number, endOfDay = false): string | undefined {
-  const base = Date.parse(`${date}T12:00:00Z`)
+/** Start of a WIB calendar day, shifted by whole days and returned as RFC 3339. */
+function wibDayStartIso(date: string, dayOffset: number): string | undefined {
+  const base = Date.parse(`${date}T00:00:00+07:00`)
   if (!Number.isFinite(base)) return undefined
-  const shifted = new Date(base + days * 86_400_000)
-  return endOfDay
-    ? `${shifted.toISOString().slice(0, 10)}T23:59:59Z`
-    : `${shifted.toISOString().slice(0, 10)}T00:00:00Z`
+  return new Date(base + dayOffset * 86_400_000).toISOString()
 }
 
 function thumbnailFor(video: YoutubeVideoItem): string | undefined {
@@ -49,7 +56,7 @@ function thumbnailFor(video: YoutubeVideoItem): string | undefined {
   return thumbs?.medium?.url ?? thumbs?.high?.url ?? thumbs?.default?.url
 }
 
-/** Rejects private, deleted, live, restricted, or non-embeddable videos. */
+/** Rejects private, deleted, live, region-blocked, or non-embeddable videos. */
 function playabilityIssue(video: YoutubeVideoItem, durationSeconds: number): string | null {
   if (!video.id || !VIDEO_ID_PATTERN.test(video.id)) return 'Invalid video id'
   if (video.snippet?.liveBroadcastContent && video.snippet.liveBroadcastContent !== 'none') {
@@ -58,9 +65,23 @@ function playabilityIssue(video: YoutubeVideoItem, durationSeconds: number): str
   if (video.status?.uploadStatus !== 'processed') return 'Video is not processed'
   if (video.status?.privacyStatus === 'private') return 'Video is private'
   if (video.status?.embeddable !== true) return 'Embedding is disabled'
-  if (durationSeconds < 30 || durationSeconds > 4 * 60 * 60) return 'Duration is outside a plausible range'
-  if (video.contentDetails?.regionRestriction) return 'Video has region restrictions'
-  if (video.contentDetails?.contentRating?.ytRating === 'ytAgeRestricted') return 'Video is age restricted'
+  if (durationSeconds < MIN_VIDEO_SECONDS || durationSeconds > MAX_VIDEO_SECONDS) {
+    return 'Duration is outside a plausible range'
+  }
+
+  const restriction = video.contentDetails?.regionRestriction
+  if (restriction) {
+    const blocked = (restriction.blocked ?? []).map((code) => code.toUpperCase())
+    const allowed = restriction.allowed?.map((code) => code.toUpperCase())
+    if (blocked.includes(TARGET_REGION)) return 'Video is blocked in Indonesia'
+    if (allowed && allowed.length > 0 && !allowed.includes(TARGET_REGION)) {
+      return 'Video is not available in Indonesia'
+    }
+  }
+
+  if (video.contentDetails?.contentRating?.ytRating === 'ytAgeRestricted') {
+    return 'Video is age restricted'
+  }
   if (/18\+|age restricted/i.test(`${video.snippet?.title ?? ''} ${video.snippet?.description ?? ''}`)) {
     return 'Video appears to be age restricted'
   }
@@ -120,6 +141,16 @@ export interface HighlightSearchResult {
   searchState: HighlightSearchState
 }
 
+interface FixtureSearchState {
+  fixture: RawFixture
+  queries: string[]
+  nextQuery: number
+  seenVideoIds: Set<string>
+  candidates: HighlightCandidate[]
+  queryHash: string
+  successfulSearch: boolean
+}
+
 /**
  * Builds preview-only candidates for finished fixtures. Nothing here writes to
  * GitHub; approval is handled later by the signed confirmation flow.
@@ -132,11 +163,16 @@ export async function findHighlightCandidates(
   const originalSearchState: HighlightSearchState = { ...(store.searchState ?? {}) }
   const searchState: HighlightSearchState = { ...originalSearchState }
   const warnings: string[] = []
+  const addWarning = (message: string) => {
+    if (!warnings.includes(message)) warnings.push(message)
+  }
   const skipped: HighlightSkipped[] = []
   const candidates: HighlightCandidate[] = []
   const manualTargets: HighlightManualTarget[] = []
   const searchable: RawFixture[] = []
   let truncatedManualTargets = 0
+  let searchCalls = 0
+  const searchedFixtures = new Set<string>()
 
   const quotaActive = !!searchState.quotaExhaustedUntil &&
     Date.parse(searchState.quotaExhaustedUntil) > now.getTime()
@@ -204,8 +240,10 @@ export async function findHighlightCandidates(
     warnings.push(`YouTube search is paused until ${searchState.quotaExhaustedUntil} after quota exhaustion.`)
   }
 
-  const budget = Math.min(searchable.length, MAX_SEARCHES_PER_RUN)
-  for (const fixture of searchable.slice(budget)) {
+  // Every searchable fixture gets one primary query before any fallbacks, so a
+  // single expensive fixture cannot starve the rest of the run.
+  const fixtureBudget = Math.min(searchable.length, MAX_SEARCH_CALLS_PER_RUN)
+  for (const fixture of searchable.slice(fixtureBudget)) {
     skipped.push({
       fixtureId: fixture.id,
       label: `${fixture.opponent} · ${fixture.date ?? 'TBA'}`,
@@ -213,109 +251,203 @@ export async function findHighlightCandidates(
     })
   }
 
-  let searched = 0
-  for (const fixture of searchable.slice(0, budget)) {
-    const queryHash = searchQueryHash(fixture)
-    try {
-      const results = await youtubeSearch({
-        query: buildSearchQuery(fixture),
-        publishedAfter: fixture.date ? isoOffset(fixture.date, -LOOKBACK_DAYS) : undefined,
-        publishedBefore: fixture.date ? isoOffset(fixture.date, LOOKAHEAD_DAYS, true) : undefined,
-      })
-      searched++
-      const ids = results
-        .map((item) => item.id?.videoId)
-        .filter((id): id is string => !!id && VIDEO_ID_PATTERN.test(id))
-      const videos = await youtubeVideos(ids)
-      const byId = new Map(videos.map((video) => [video.id ?? '', video]))
-      const fixtureCandidates: HighlightCandidate[] = []
-      const seen = new Set<string>()
+  const states: FixtureSearchState[] = searchable
+    .slice(0, fixtureBudget)
+    .map((fixture) => ({
+      fixture,
+      queries: buildSearchQueries(fixture),
+      nextQuery: 0,
+      seenVideoIds: new Set<string>(),
+      candidates: [],
+      queryHash: searchQueryHash(fixture),
+      successfulSearch: false,
+    }))
 
-      for (const item of results) {
-        const videoId = item.id?.videoId
-        if (!videoId || !VIDEO_ID_PATTERN.test(videoId) || seen.has(videoId)) continue
-        seen.add(videoId)
-        const video = byId.get(videoId)
-        if (!video) {
-          skipped.push({
-            fixtureId: fixture.id,
-            label: `${fixture.opponent} · ${videoId}`,
-            reason: 'Video details could not be verified',
-          })
-          continue
-        }
-        const durationSeconds = parseIsoDuration(video.contentDetails?.duration)
-        if (durationSeconds === null) {
-          skipped.push({
-            fixtureId: fixture.id,
-            label: `${fixture.opponent} · ${videoId}`,
-            reason: 'Video duration could not be verified',
-          })
-          continue
-        }
-        const issue = playabilityIssue(video, durationSeconds)
-        if (issue) {
-          skipped.push({
-            fixtureId: fixture.id,
-            label: `${fixture.opponent} · ${videoId}`,
-            reason: issue,
-          })
-          continue
-        }
-        const publishedAt = video.snippet?.publishedAt ?? item.snippet?.publishedAt ?? now.toISOString()
-        const scored = scoreCandidate(fixture, {
-          title: video.snippet?.title ?? item.snippet?.title ?? '',
-          description: video.snippet?.description ?? item.snippet?.description ?? '',
-          channelTitle: video.snippet?.channelTitle ?? item.snippet?.channelTitle ?? '',
-          publishedAt,
-          durationSeconds,
+  const processResults = async (
+    state: FixtureSearchState,
+    results: YoutubeSearchItem[],
+  ): Promise<void> => {
+    const items: Array<{ videoId: string; item: YoutubeSearchItem }> = []
+    for (const item of results) {
+      const videoId = item.id?.videoId
+      if (!videoId || !VIDEO_ID_PATTERN.test(videoId) || state.seenVideoIds.has(videoId)) continue
+      state.seenVideoIds.add(videoId)
+      items.push({ videoId, item })
+    }
+    if (items.length === 0) return
+
+    const videos = await youtubeVideos(items.map((entry) => entry.videoId))
+    const byId = new Map(videos.map((video) => [video.id ?? '', video]))
+
+    for (const { videoId, item } of items) {
+      const video = byId.get(videoId)
+      if (!video) {
+        skipped.push({
+          fixtureId: state.fixture.id,
+          label: `${state.fixture.opponent} · ${videoId}`,
+          reason: 'Video details could not be verified',
         })
-        if (scored.score < MIN_CANDIDATE_SCORE) {
-          skipped.push({
-            fixtureId: fixture.id,
-            label: `${fixture.opponent} · ${videoId}`,
-            reason: `Relevance score ${scored.score} is below the ${MIN_CANDIDATE_SCORE} threshold`,
-          })
-          continue
-        }
-        fixtureCandidates.push({
-          id: `${fixture.id}:${videoId}`,
-          fixtureId: fixture.id,
-          videoId,
-          url: watchUrl(videoId),
-          title: video.snippet?.title ?? item.snippet?.title ?? 'Match highlights',
-          channel: video.snippet?.channelTitle ?? item.snippet?.channelTitle ?? 'YouTube',
-          ...(video.snippet?.channelId ? { channelId: video.snippet.channelId } : {}),
-          ...(thumbnailFor(video) ? { thumbnailUrl: thumbnailFor(video) } : {}),
-          publishedAt,
-          durationSeconds,
-          queryHash,
-          score: scored.score,
-          reasons: scored.reasons,
-        })
+        continue
       }
 
-      fixtureCandidates.sort((a, b) => b.score - a.score || a.videoId.localeCompare(b.videoId))
-      candidates.push(...fixtureCandidates.slice(0, MAX_CANDIDATES_PER_FIXTURE))
+      const durationSeconds = parseIsoDuration(video.contentDetails?.duration)
+      if (durationSeconds === null) {
+        skipped.push({
+          fixtureId: state.fixture.id,
+          label: `${state.fixture.opponent} · ${videoId}`,
+          reason: 'Video duration could not be verified',
+        })
+        continue
+      }
+
+      const issue = playabilityIssue(video, durationSeconds)
+      if (issue) {
+        skipped.push({
+          fixtureId: state.fixture.id,
+          label: `${state.fixture.opponent} · ${videoId}`,
+          reason: issue,
+        })
+        continue
+      }
+
+      const publishedAt =
+        video.snippet?.publishedAt ?? item.snippet?.publishedAt ?? now.toISOString()
+      const scored = scoreCandidate(state.fixture, {
+        title: video.snippet?.title ?? item.snippet?.title ?? '',
+        description: video.snippet?.description ?? item.snippet?.description ?? '',
+        channelTitle: video.snippet?.channelTitle ?? item.snippet?.channelTitle ?? '',
+        publishedAt,
+        durationSeconds,
+      })
+      if (!scored.qualifying) {
+        skipped.push({
+          fixtureId: state.fixture.id,
+          label: `${state.fixture.opponent} · ${videoId}`,
+          reason: scored.rejection ?? 'Candidate did not match this fixture',
+        })
+        continue
+      }
+      if (scored.score < MIN_CANDIDATE_SCORE) {
+        skipped.push({
+          fixtureId: state.fixture.id,
+          label: `${state.fixture.opponent} · ${videoId}`,
+          reason: `Relevance score ${scored.score} is below the ${MIN_CANDIDATE_SCORE} threshold`,
+        })
+        continue
+      }
+
+      state.candidates.push({
+        id: `${state.fixture.id}:${videoId}`,
+        fixtureId: state.fixture.id,
+        videoId,
+        url: watchUrl(videoId),
+        title: video.snippet?.title ?? item.snippet?.title ?? 'Match highlights',
+        channel: video.snippet?.channelTitle ?? item.snippet?.channelTitle ?? 'YouTube',
+        ...(video.snippet?.channelId ? { channelId: video.snippet.channelId } : {}),
+        ...(thumbnailFor(video) ? { thumbnailUrl: thumbnailFor(video) } : {}),
+        publishedAt,
+        durationSeconds,
+        queryHash: state.queryHash,
+        score: scored.score,
+        reasons: scored.reasons,
+      })
+    }
+  }
+
+  type QueryOutcome = 'success' | 'failed' | 'stop'
+
+  const runNextQuery = async (state: FixtureSearchState): Promise<QueryOutcome> => {
+    // The budget is enforced here, immediately before dispatch, so every
+    // attempted search.list request consumes a slot even if the request fails.
+    if (searchCalls >= MAX_SEARCH_CALLS_PER_RUN) return 'stop'
+
+    const query = state.queries[state.nextQuery]
+    if (!query) return 'failed'
+    state.nextQuery++
+    searchCalls++
+
+    try {
+      const results = await youtubeSearch({
+        query,
+        maxResults: SEARCH_RESULTS_PER_QUERY,
+        publishedAfter: state.fixture.date
+          ? wibDayStartIso(state.fixture.date, -LOOKBACK_DAYS)
+          : undefined,
+      })
+      if (!state.successfulSearch) {
+        state.successfulSearch = true
+        searchedFixtures.add(state.fixture.id)
+      }
+      await processResults(state, results)
+      return 'success'
     } catch (error) {
       if (error instanceof YoutubeQuotaError) {
         searchState.quotaExhaustedUntil = error.retryAfter
         warnings.push(`YouTube quota exhausted; automatic search will resume after ${error.retryAfter}.`)
-        break
+        return 'stop'
       }
       if (error instanceof YoutubeConfigError) {
         warnings.push(`Automatic highlight search could not start: ${error.message}`)
-        break
+        return 'stop'
       }
       if (error instanceof YoutubeApiError) {
-        warnings.push(`YouTube search is temporarily unavailable (HTTP ${error.status}). Manual URLs are still available.`)
-        break
+        addWarning(`YouTube search is temporarily unavailable (HTTP ${error.status}). Manual URLs are still available.`)
+        return 'failed'
       }
-      warnings.push('Automatic highlight search failed unexpectedly. Manual URLs are still available.')
+      addWarning('Automatic highlight search failed unexpectedly. Manual URLs are still available.')
+      return 'failed'
+    }
+  }
+
+  // Pass 1: one primary query per fixture, preserving breadth within the budget.
+  // A transient failure consumes its slot but does not prevent other fixtures
+  // from using the remaining budget. Quota and configuration errors stop the run.
+  let searchStopped = false
+  for (const state of states) {
+    if (searchCalls >= MAX_SEARCH_CALLS_PER_RUN) break
+    const outcome = await runNextQuery(state)
+    if (outcome === 'stop') {
+      searchStopped = true
       break
     }
   }
 
+  // Pass 2: spend the remaining calls on fallbacks, fixtures with the fewest
+  // candidates first, and stop as soon as each fixture has enough choices.
+  if (!searchStopped) {
+    const pending = states
+      .filter(
+        (state) =>
+          state.nextQuery < state.queries.length &&
+          state.candidates.length < MAX_CANDIDATES_PER_FIXTURE,
+      )
+      .sort((a, b) => a.candidates.length - b.candidates.length)
+
+    for (const state of pending) {
+      while (
+        state.nextQuery < state.queries.length &&
+        state.candidates.length < MAX_CANDIDATES_PER_FIXTURE &&
+        searchCalls < MAX_SEARCH_CALLS_PER_RUN
+      ) {
+        const outcome = await runNextQuery(state)
+        if (outcome === 'stop') {
+          searchStopped = true
+          break
+        }
+        if (outcome === 'failed') break
+      }
+      if (searchStopped) break
+    }
+  }
+
+  for (const state of states) {
+    state.candidates.sort(
+      (a, b) => b.score - a.score || a.videoId.localeCompare(b.videoId),
+    )
+    candidates.push(...state.candidates.slice(0, MAX_CANDIDATES_PER_FIXTURE))
+  }
+
+  const searched = searchedFixtures.size
   if (searched > 0) searchState.lastSearchAt = now.toISOString()
   if (enabled && !quotaActive && searched > 0 && candidates.length === 0) {
     warnings.push('No suitable public highlight candidates were found for the checked matches.')
@@ -332,6 +464,7 @@ export async function findHighlightCandidates(
         enabled,
         checked: sorted.length,
         searched,
+        searchCalls,
         skipped: skipped.length,
         ...(searchState.quotaExhaustedUntil ? { quotaExhaustedUntil: searchState.quotaExhaustedUntil } : {}),
         ...(warnings.length > 0 ? { error: warnings[0] } : {}),

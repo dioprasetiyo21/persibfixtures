@@ -12,6 +12,8 @@ const API_BASE = 'https://www.googleapis.com/youtube/v3'
 // 100-unit charge against the general 10,000-unit bucket.
 const SEARCH_QUOTA_COST = 1
 const SEARCH_DAILY_LIMIT = 100
+// Search quota is charged per call, not per result, so ask for more videos.
+const DEFAULT_SEARCH_RESULTS = 25
 // videos.list costs 1 unit from the general bucket shared by other endpoints.
 const VIDEOS_QUOTA_COST = 1
 const VIDEOS_DAILY_LIMIT = 10_000
@@ -203,7 +205,7 @@ export async function youtubeSearch(options: {
     part: 'snippet',
     type: 'video',
     q: options.query,
-    maxResults: String(options.maxResults ?? 8),
+    maxResults: String(options.maxResults ?? DEFAULT_SEARCH_RESULTS),
     videoEmbeddable: 'true',
     order: 'relevance',
   }
