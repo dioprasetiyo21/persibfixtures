@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BarChart3, CalendarPlus, Check, ExternalLink, Play, RefreshCw, Share2 } from 'lucide-react'
+import { BarChart3, BadgeCheck, CalendarPlus, Check, ExternalLink, Play, RefreshCw, Share2 } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { HighlightVideoDialog } from '@/components/highlight-video-dialog'
+import { MatchNotes } from '@/components/match-notes'
 import { MatchStatisticsModal } from '@/components/match-statistics-modal'
 import { TeamCrest } from '@/components/team-crest'
 import { prefetchStatistics } from '@/hooks/use-match-statistics'
@@ -17,7 +18,6 @@ import {
   isAwaitingResult,
   isLive,
   scoreline,
-  statusLabel,
   venueLabel,
 } from '@/lib/fixtures'
 import { exportICS, shareText } from '@/lib/export'
@@ -112,34 +112,7 @@ export function MatchDetailsModal({
           const comp = COMPETITION_MAP[f.competition]
           const { home, away } = homeAway(f)
           const score = scoreline(f)
-          const rows: [string, React.ReactNode][] = [
-            [
-              translate(locale, 'common.date'),
-              f.dateWindow
-                ? `${formatLongDate(f.date, locale)} (${translate(locale, 'match.window', { value: f.dateWindow })})`
-                : formatLongDate(f.date, locale),
-            ],
-            [
-              translate(locale, 'match.kickoff'),
-              f.kickoff
-                ? `${f.kickoff} WIB (UTC+7)${f.kickoffConfirmed ? '' : ` · ${translate(locale, 'common.provisional').toLowerCase()}`}`
-                : translate(locale, 'match.toBeAnnounced'),
-            ],
-            [
-              translate(locale, 'common.competition'),
-              `${comp.name} · ${localizeKnownText(locale, f.round)}`,
-            ],
-            [translate(locale, 'common.stadium'), venueLabel(f, locale)],
-            [
-              'Persib',
-              f.venueType === 'tba'
-                ? translate(locale, 'match.homeAwayTba')
-                : translate(locale, `common.${f.venueType}`),
-            ],
-            [translate(locale, 'common.status'), statusLabel(f, new Date(), locale)],
-          ]
           const pending = isLive(f) || isAwaitingResult(f)
-          if (f.notes) rows.push([translate(locale, 'common.notes'), localizeKnownText(locale, f.notes)])
           return (
             <>
               <div className="px-5 pb-5 pt-4" style={{ backgroundColor: comp.color, color: comp.text }}>
@@ -180,33 +153,69 @@ export function MatchDetailsModal({
                 </div>
               </div>
 
-              <dl className="divide-y divide-border px-5">
-                {rows.map(([k, v]) => (
-                  <div key={k} className="grid grid-cols-[96px_1fr] gap-3 py-2.5 text-sm">
-                    <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{k}</dt>
-                    <dd className="text-foreground">{v}</dd>
+              <section className="border-t border-border px-5 py-3">
+                <h4 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  {translate(locale, 'match.matchInformation')}
+                </h4>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {translate(locale, 'common.date')}
+                    </dt>
+                    <dd className="mt-0.5 break-words text-foreground">
+                      {f.dateWindow
+                        ? `${formatLongDate(f.date, locale)} (${translate(locale, 'match.window', { value: f.dateWindow })})`
+                        : formatLongDate(f.date, locale)}
+                    </dd>
                   </div>
-                ))}
-                <div className="grid grid-cols-[96px_1fr] gap-3 py-2.5 text-sm">
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {translate(locale, 'common.source')}
-                  </dt>
-                  <dd>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {translate(locale, 'match.kickoff')}
+                    </dt>
+                    <dd className="mt-0.5 break-words text-foreground">
+                      {f.kickoff
+                        ? `${f.kickoff} WIB (UTC+7)${f.kickoffConfirmed ? '' : ` · ${translate(locale, 'common.provisional').toLowerCase()}`}`
+                        : translate(locale, 'match.toBeAnnounced')}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {translate(locale, 'common.competition')}
+                    </dt>
+                    <dd className="mt-0.5 break-words text-foreground">
+                      {comp.name} · {localizeKnownText(locale, f.round)}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {translate(locale, 'common.stadium')}
+                    </dt>
+                    <dd className="mt-0.5 break-words text-foreground">{venueLabel(f, locale)}</dd>
+                  </div>
+                </dl>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/70 pt-2 text-xs text-muted-foreground">
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      {translate(locale, 'common.source')}
+                    </span>
                     <a
                       href={f.source.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-info underline-offset-2 hover:underline"
+                      className="inline-flex min-w-0 items-center gap-1 font-medium text-info underline-offset-2 hover:underline"
                     >
-                      {f.source.name}
-                      <ExternalLink className="size-3" aria-hidden />
+                      <span className="truncate">{f.source.name}</span>
+                      <ExternalLink className="size-3 shrink-0" aria-hidden />
                     </a>
-                    <p className="text-xs text-muted-foreground">
-                      {translate(locale, 'common.verified')} {formatLongDate(f.verifiedAt, locale)}
-                    </p>
-                  </dd>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <BadgeCheck className="size-3.5 text-sunda-green" aria-hidden />
+                    {translate(locale, 'common.verified')} {formatLongDate(f.verifiedAt, locale)}
+                  </span>
                 </div>
-              </dl>
+              </section>
+
+              <MatchNotes fixture={f} locale={locale} />
 
               {(showHighlight || showStats) && (
                 <div className="flex flex-col gap-2 border-t border-border px-5 py-3">

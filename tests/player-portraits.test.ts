@@ -43,9 +43,11 @@ test(
   },
 )
 
-test('players without portraits and fallback identities resolve to no portrait', () => {
-  assert.equal(portraits.playerPortrait('ragnar-oratmangoen'), null)
+test('registered portraits resolve while fallback identities do not', () => {
+  assert.equal(portraits.playerPortrait('ragnar-oratmangoen'), '/players/ragnar-oratmangoen.jpg')
+  assert.equal(portraits.playerPortrait('sandy-walsh'), '/players/sandy-walsh.jpg')
   assert.equal(portraits.playerPortrait('name:ragnar-oratmangoen'), null)
+  assert.equal(portraits.playerPortrait('athaya-zahran'), null)
   assert.equal(portraits.playerPortrait(''), null)
   assert.equal(portraits.playerPortrait('constructor'), null)
 })

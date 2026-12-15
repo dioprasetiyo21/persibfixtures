@@ -159,7 +159,7 @@ test('players without a portrait fall back to the UserRound icon', () => {
       status: 'finished',
       score: { persib: 5, opponent: 0 },
       notes:
-        "Goals: Athaya Zahran 10', Dedi Kusnandar 20', Ragnar Oratmangoen 30', Sandy Walsh 40', Unknown Trialist 50'.",
+        "Goals: Athaya Zahran 10', Dedi Kusnandar 20', Ikhwan Tanamal 30', Nazriel Alfaro 40', Unknown Trialist 50'.",
       source: { name: 'Test', url: 'https://example.test' },
       verifiedAt: '2026-12-01',
     },
