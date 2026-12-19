@@ -1,67 +1,42 @@
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { effectiveFinishedFixtures } from '@/lib/highlights/eligibility'
 import { findHighlightCandidates } from '@/lib/highlights/search'
-import {
-  mergeHighlightOperations,
-  operationsFromSelection,
-  readHighlightStore,
-} from '@/lib/highlights/store'
-import { mergeSearchStates, serializeHighlightStore } from '@/lib/highlights/validate'
+import { operationsFromSelection, readHighlightStore } from '@/lib/highlights/store'
 import type {
   HighlightPreview,
-  HighlightSearchState,
   HighlightSelection,
   PendingHighlights,
 } from '@/lib/highlights/types'
 import type { CompetitionId, RawFixture } from '@/lib/types'
-import { RECHECK_ON_CONFIRM, githubConfig, highlightsConfig } from './config'
-import { DatasetError, serializeDataset, validateDataset } from './dataset'
-import {
-  GithubError,
-  ShaConflictError,
-  commitMessageFor,
-  readDataset,
-  writeDataset,
-  writeJsonFile,
-} from './github'
-import {
-  buildPlan,
-  mergePending,
-  pendingIsStillValid,
-  toProposed,
-  wibDate,
-} from './plan'
+import type { SourceMatch as ScoreSourceMatch } from '@/lib/score-sources'
+import { RECHECK_ON_CONFIRM, githubConfig } from './config'
+import { DatasetError } from './dataset'
+import { readDataset } from './github'
+import { buildPlan, projectFixtures, toProposed, wibDate } from './plan'
 import { pendingExpiry, readPending, signPending } from './pending'
+import { publishPending } from './publish'
 import { collectSourceMatches } from './sources'
+import { isPersib } from './teams'
 import type {
+  Dataset,
   PendingPayload,
   PreviewSummary,
   ProposedChange,
   SkippedMatch,
+  SourceMatch,
   SourceReport,
   SyncConfirmResult,
   SyncKind,
   SyncPreview,
 } from './types'
 
+export { StalePreviewError } from './publish'
+
 export class SourceUnavailableError extends Error {
   constructor(readonly reports: SourceReport[]) {
     super('Every official source failed. Existing fixture data was not modified.')
     this.name = 'SourceUnavailableError'
   }
-}
-
-export class StalePreviewError extends Error {
-  constructor(readonly stale: Array<{ fixtureId: string; field: string }>) {
-    super('Source information changed after this preview was generated. Run the refresh again.')
-    this.name = 'StalePreviewError'
-  }
-}
-
-function nowWibIso(): string {
-  const now = new Date()
-  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000)
-  return `${wib.toISOString().slice(0, 19)}+07:00`
 }
 
 function summarize(
@@ -92,30 +67,61 @@ function revalidateFixtureData(): void {
   }
 }
 
-async function previewHighlights(fixtures: RawFixture[]): Promise<{
+/**
+ * Minimal score rows for `matchToFixtures`, derived from the rows a scores
+ * refresh already collected. Avoids scraping the same sources twice while
+ * keeping effectiveFinishedFixtures authoritative for eligibility.
+ */
+function scoreMatchesForDiscovery(matches: SourceMatch[]): ScoreSourceMatch[] {
+  const rows: ScoreSourceMatch[] = []
+  for (const match of matches) {
+    if (!match.date || match.status !== 'finished') continue
+    if (match.homeScore === null || match.awayScore === null) continue
+    const persibHome = isPersib(match.homeTeam)
+    rows.push({
+      competition: match.competition,
+      date: match.date,
+      opponent: persibHome ? match.awayTeam : match.homeTeam,
+      score: persibHome
+        ? { persib: match.homeScore, opponent: match.awayScore }
+        : { persib: match.awayScore, opponent: match.homeScore },
+    })
+  }
+  return rows
+}
+
+async function previewHighlights(
+  fixtures: RawFixture[],
+  options: { matches?: ScoreSourceMatch[]; fixtureChanges?: boolean } = {},
+): Promise<{
   preview?: HighlightPreview
   pending?: PendingHighlights
   warnings: string[]
 }> {
   try {
-    const finished = await effectiveFinishedFixtures(fixtures)
+    const finished = await effectiveFinishedFixtures(fixtures, { matches: options.matches })
     const current = await readHighlightStore()
     const result = await findHighlightCandidates(finished, current.store)
     const warnings = [...(current.warning ? [current.warning] : []), ...result.preview.warnings]
-    const hasWork =
-      result.preview.candidates.length > 0 ||
-      result.preview.manualTargets.length > 0 ||
-      result.preview.searchStateChanged
+    const hasCandidates = result.preview.candidates.length > 0
+    const hasManualTargets = result.preview.manualTargets.length > 0
+    const searchStateChanged = result.preview.searchStateChanged
+    // A preview is legitimately open for fixture changes, candidates, or search
+    // state. Manual URL targets never open one by themselves, but whenever it is
+    // open they are signed into it, regardless of which reason opened it.
+    const previewIsOpen =
+      hasCandidates || searchStateChanged || !!options.fixtureChanges
+    const showPreview = hasCandidates || hasManualTargets || searchStateChanged
     return {
-      preview: hasWork ? result.preview : undefined,
-      pending: hasWork
+      preview: showPreview ? result.preview : undefined,
+      pending: previewIsOpen
         ? {
             baseSource: current.source,
             baseSha: current.sha,
             candidates: result.preview.candidates,
             manualTargets: result.preview.manualTargets,
             operations: [],
-            ...(result.preview.searchStateChanged ? { searchState: result.searchState } : {}),
+            ...(searchStateChanged ? { searchState: result.searchState } : {}),
           }
         : undefined,
       warnings,
@@ -153,12 +159,18 @@ export async function runPreview(kind: SyncKind): Promise<SyncPreview> {
     )
   }
 
-  // Highlights belong to the schedule refresh only. Any failure is contained
-  // here so the normal schedule preview still succeeds.
+  // Highlight Discovery belongs to the scores refresh. Any failure is
+  // contained here so valid score changes are still previewed. Discovery
+  // receives the projected fixtures (pending score plan already applied) so
+  // its queries and eligibility never use a stale scoreline.
   let highlights: HighlightPreview | undefined
   let pendingHighlights: PendingHighlights | undefined
-  if (kind === 'schedule') {
-    const result = await previewHighlights(latest.dataset.fixtures)
+  if (kind === 'scores') {
+    const projected = projectFixtures(latest.dataset, plan.changes)
+    const result = await previewHighlights(projected, {
+      matches: scoreMatchesForDiscovery(matches),
+      fixtureChanges: plan.changes.length > 0,
+    })
     highlights = result.preview
     pendingHighlights = result.pending
     warnings.push(...result.warnings)
@@ -215,144 +227,6 @@ function weeksForRecheck(pending: PendingPayload): Partial<Record<CompetitionId,
   return byCompetition
 }
 
-interface FixtureCommit {
-  applied: number
-  committed: boolean
-  commit: { sha: string; url: string; message: string } | null
-  fileSha: string | null
-  sha: string | null
-}
-
-async function commitFixtureChanges(
-  pending: PendingPayload,
-  initial: Awaited<ReturnType<typeof readDataset>>,
-): Promise<FixtureCommit> {
-  let latest = initial
-  let lastError: unknown = null
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const merge = mergePending(latest.dataset, pending)
-    if (merge.applied === 0) {
-      return { applied: 0, committed: false, commit: null, fileSha: latest.sha, sha: latest.sha }
-    }
-
-    const next = merge.dataset
-    next.meta.lastUpdated = nowWibIso()
-    validateDataset(next)
-
-    const content = serializeDataset(next)
-    if (content === serializeDataset(latest.dataset)) {
-      return { applied: 0, committed: false, commit: null, fileSha: latest.sha, sha: latest.sha }
-    }
-
-    try {
-      const written = await writeDataset({
-        content,
-        sha: latest.sha,
-        message: commitMessageFor(pending.kind, merge.applied),
-      })
-      revalidateFixtureData()
-      return {
-        applied: merge.applied,
-        committed: true,
-        commit: written.commit,
-        fileSha: written.fileSha || null,
-        sha: written.fileSha || latest.sha,
-      }
-    } catch (error) {
-      lastError = error
-      if (error instanceof ShaConflictError && attempt === 0) {
-        latest = await readDataset({ fresh: true })
-        continue
-      }
-      throw error
-    }
-  }
-
-  if (lastError instanceof GithubError) throw lastError
-  throw new GithubError('GitHub update failed after a retry', 'github_error', 502)
-}
-
-interface HighlightCommit {
-  applied: number
-  committed: boolean
-  commit: { sha: string; url: string; message: string } | null
-  fileSha: string | null
-  sha: string | null
-  skipped: Array<{ fixtureId: string; reason: string }>
-  warning?: string
-}
-
-export async function commitHighlightChanges(
-  operations: NonNullable<PendingPayload['highlights']>['operations'],
-  searchState?: HighlightSearchState,
-): Promise<HighlightCommit> {
-  const cfg = highlightsConfig()
-  let current = await readHighlightStore({ fresh: true })
-  if (current.warning && /invalid/i.test(current.warning)) {
-    return {
-      applied: 0,
-      committed: false,
-      commit: null,
-      fileSha: current.sha,
-      sha: current.sha,
-      skipped: [],
-      warning: 'Highlights were not written because the existing file is invalid',
-    }
-  }
-
-  let lastError: unknown = null
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const merge = mergeHighlightOperations(current.store, operations)
-    const nextStore = {
-      ...merge.store,
-      searchState: mergeSearchStates(current.store.searchState, searchState),
-    }
-    const currentContent = serializeHighlightStore(current.store)
-    const content = serializeHighlightStore(nextStore)
-    if (content === currentContent) {
-      return {
-        applied: merge.applied,
-        committed: false,
-        commit: null,
-        fileSha: current.sha,
-        sha: current.sha,
-        skipped: merge.skipped,
-        ...(current.warning ? { warning: current.warning } : {}),
-      }
-    }
-
-    try {
-      const written = await writeJsonFile({
-        cfg,
-        path: cfg.path,
-        content,
-        sha: current.sha,
-        message: commitMessageFor('highlights', merge.applied),
-      })
-      revalidateFixtureData()
-      return {
-        applied: merge.applied,
-        committed: true,
-        commit: written.commit,
-        fileSha: written.fileSha || null,
-        sha: written.fileSha || current.sha,
-        skipped: merge.skipped,
-      }
-    } catch (error) {
-      lastError = error
-      if (error instanceof ShaConflictError && attempt === 0) {
-        current = await readHighlightStore({ fresh: true })
-        continue
-      }
-      throw error
-    }
-  }
-
-  if (lastError instanceof GithubError) throw lastError
-  throw new GithubError('Highlight update failed after a retry', 'github_error', 502)
-}
-
 /** User-facing result copy. Non-fatal warnings never turn a full write into a partial one. */
 export function confirmationMessage(args: {
   committed: boolean
@@ -369,9 +243,9 @@ export function confirmationMessage(args: {
 }
 
 /**
- * Step C: verify the signed preview, then commit fixtures and approved
- * highlights through the same GitHub Contents API flow. A failure in one file
- * is reported as a partial success when the other file was written.
+ * Step C: verify the signed preview, then publish fixtures and approved
+ * highlights as one atomic GitHub commit (Git Data API). A failure before the
+ * branch ref update publishes neither file.
  */
 export async function confirmPending(
   token: string,
@@ -383,95 +257,48 @@ export async function confirmPending(
     throw new InvalidPreviewError()
   }
   const pending = parsed.payload
-  let latest = await readDataset({ fresh: true })
-
-  if (RECHECK_ON_CONFIRM) {
-    const { matches } = await collectSourceMatches(pending.kind, latest.dataset.fixtures, {
-      fresh: true,
-      weeksByCompetition: weeksForRecheck(pending),
-    })
-    const freshPlan = buildPlan(pending.kind, latest.dataset.fixtures, matches)
-    const validity = pendingIsStillValid(latest.dataset, pending, freshPlan.changes)
-    if (!validity.valid) throw new StalePreviewError(validity.stale)
-  }
 
   const selected = pending.highlights
     ? await operationsFromSelection(pending.highlights, selection)
     : null
   const operations = selected?.operations ?? []
-  const highlightChanged = operations.length > 0 || !!pending.highlights?.searchState
 
-  const [fixtureSettled, highlightSettled] = await Promise.allSettled([
-    commitFixtureChanges(pending, latest),
-    highlightChanged
-      ? commitHighlightChanges(operations, pending.highlights?.searchState)
-      : Promise.resolve(null),
-  ])
-
-  const fixture = fixtureSettled.status === 'fulfilled' ? fixtureSettled.value : null
-  const highlight = highlightSettled.status === 'fulfilled' ? highlightSettled.value : null
-  const warnings: string[] = []
-  const cfg = githubConfig()
-  const highlightsCfg = highlightsConfig()
-
-  if (selected) warnings.push(...selected.warnings)
-  if (fixtureSettled.status === 'rejected') {
-    warnings.push(`Fixture data: ${safeError(fixtureSettled.reason)}`)
-  }
-  if (highlightSettled.status === 'rejected') {
-    warnings.push(`Highlights: ${safeError(highlightSettled.reason)}`)
-  }
-  if (highlight?.warning) warnings.push(`Highlights: ${highlight.warning}`)
-  for (const skip of highlight?.skipped ?? []) {
-    warnings.push(`Highlight ${skip.fixtureId}: ${skip.reason}`)
-  }
-
-  const committed = !!fixture?.committed || !!highlight?.committed
-  if (!committed && (fixtureSettled.status === 'rejected' || highlightSettled.status === 'rejected')) {
-    throw fixtureSettled.status === 'rejected'
-      ? fixtureSettled.reason
-      : highlightSettled.status === 'rejected'
-        ? highlightSettled.reason
-        : new GithubError('Highlight update failed', 'github_error', 502)
-  }
-
-  const files: SyncConfirmResult['files'] = [
-    {
-      path: cfg.path,
-      committed: !!fixture?.committed,
-      sha: fixture?.sha ?? latest.sha,
-      action: fixture ? (fixture.committed ? 'changed' : 'unchanged') : 'failed',
-    },
-    {
-      path: highlightsCfg.path,
-      committed: !!highlight?.committed,
-      sha: highlight?.sha ?? null,
-      action: !highlightChanged
-        ? 'unchanged'
-        : highlight
-          ? (highlight.committed ? 'changed' : 'unchanged')
-          : 'failed',
-    },
-  ]
-
-  const failedFiles = files.filter((file) => file.action === 'failed')
-  const message = confirmationMessage({
-    committed,
-    failedFiles: failedFiles.map((file) => file.path),
-    fixtureCommitted: !!fixture?.committed,
+  const published = await publishPending({
+    pending,
+    operations,
+    ...(RECHECK_ON_CONFIRM
+      ? {
+          recheck: async (dataset: Dataset) => {
+            const { matches } = await collectSourceMatches(pending.kind, dataset.fixtures, {
+              fresh: true,
+              weeksByCompetition: weeksForRecheck(pending),
+            })
+            return buildPlan(pending.kind, dataset.fixtures, matches).changes
+          },
+        }
+      : {}),
   })
+
+  if (published.committed) revalidateFixtureData()
+
+  const cfg = githubConfig()
+  const warnings = [...(selected?.warnings ?? []), ...published.warnings]
 
   return {
     ok: true,
-    committed,
-    message,
-    applied: fixture?.applied ?? 0,
-    commit: fixture?.commit ?? highlight?.commit ?? null,
-    fileSha: fixture?.fileSha ?? highlight?.fileSha ?? latest.sha,
+    committed: published.committed,
+    message: confirmationMessage({
+      committed: published.committed,
+      failedFiles: [],
+      fixtureCommitted: published.files[0]?.committed ?? false,
+    }),
+    applied: published.applied,
+    commit: published.commit,
+    fileSha: published.fileSha,
     branch: cfg.branch,
     path: cfg.path,
-    ...(operations.length > 0 ? { highlightsApplied: highlight?.applied ?? 0 } : {}),
-    files,
+    ...(operations.length > 0 ? { highlightsApplied: published.highlightsApplied ?? 0 } : {}),
+    files: published.files,
     warnings,
   }
 }

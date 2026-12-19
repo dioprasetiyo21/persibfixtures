@@ -138,7 +138,7 @@ export interface SyncPreview {
   reports: SourceReport[]
   skipped: SkippedMatch[]
   warnings: string[]
-  /** Present for schedule previews; candidates are never published without confirmation. */
+  /** Present for scores previews; candidates are never published without confirmation. */
   highlights?: HighlightPreview
 }
 
@@ -183,7 +183,7 @@ export interface PendingPayload {
     competition: CompetitionId
     label: string
   }>
-  /** Optional highlight data signed into a schedule preview. Old tokens omit this. */
+  /** Optional highlight data signed into a preview. Old tokens omit this. */
   highlights?: PendingHighlights
 }
 

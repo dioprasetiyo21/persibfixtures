@@ -20,6 +20,8 @@ import {
   fixtureDecision,
   formatWib,
   groupCandidatesByFixture,
+  hasHighlightOptions,
+  hasHighlightWork as hasPendingHighlightWork,
   rejectFixture as rejectFixtureInSelection,
   selectionCounts,
   setManualUrl as setManualUrlInSelection,
@@ -294,20 +296,23 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
 
   const preview = sync.preview
   const highlights = preview?.highlights
-  const hasHighlightWork =
-    !!highlights &&
-    (highlights.candidates.length > 0 ||
-      highlights.manualTargets.length > 0 ||
-      highlights.searchStateChanged)
+  // Work alone can open the preview; options (including manual targets) render in it.
+  const hasHighlightWork = hasPendingHighlightWork(highlights)
+  const hasHighlightOptionsInPreview = hasHighlightOptions(highlights)
   const open = sync.phase === 'preview' || sync.phase === 'committing'
   const authOpen = sync.authOpen
   const committing = sync.phase === 'committing'
-  const title = sync.kind === 'scores'
-    ? translate(locale, 'sync.titles.scoreChangesFound')
-    : preview?.changes.length && hasHighlightWork
-      ? translate(locale, 'sync.titles.scheduleHighlightPreview')
-      : hasHighlightWork
-        ? translate(locale, 'sync.titles.matchHighlightsFound')
+  const title = preview?.changes.length && hasHighlightOptionsInPreview
+    ? translate(
+        locale,
+        sync.kind === 'scores'
+          ? 'sync.titles.scoresHighlightPreview'
+          : 'sync.titles.scheduleHighlightPreview',
+      )
+    : hasHighlightWork
+      ? translate(locale, 'sync.titles.matchHighlightsFound')
+      : sync.kind === 'scores'
+        ? translate(locale, 'sync.titles.scoreChangesFound')
         : translate(locale, 'sync.titles.scheduleChangesFound')
   const summary = preview?.summary
 
@@ -358,7 +363,7 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
               {title}
             </DialogTitle>
             <DialogDescription>
-              {hasHighlightWork
+              {hasHighlightOptionsInPreview
                 ? translate(locale, 'sync.titles.reviewDescription')
                 : syncMessages(locale).preview}
             </DialogDescription>
@@ -603,7 +608,7 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 px-5 py-3">
-            {hasHighlightWork && !committing && (
+            {hasHighlightOptionsInPreview && !committing && (
               <span className="mr-auto text-[11px] text-muted-foreground">
                 {translate(locale, 'sync.decisions.counts', {
                   approved: counts.approved,
@@ -629,7 +634,7 @@ export function SyncDialog({ sync }: { sync: UseSync }) {
             </Button>
             <Button
               size="sm"
-              onClick={() => void sync.confirm(hasHighlightWork ? selection : undefined)}
+              onClick={() => void sync.confirm(hasHighlightOptionsInPreview ? selection : undefined)}
               disabled={committing || !sync.token}
             >
               {committing && <Loader2 className="animate-spin" aria-hidden />}

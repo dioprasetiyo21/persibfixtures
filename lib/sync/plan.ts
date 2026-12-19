@@ -505,12 +505,15 @@ export interface MergeResult {
  * Apply approved changes onto the newest dataset. Deterministic and safe to run
  * twice: unchanged values produce no diff, so no second commit is created.
  */
-export function mergePending(dataset: Dataset, pending: PendingPayload): MergeResult {
+export function mergeChanges(
+  dataset: Dataset,
+  changes: PendingPayload['changes'],
+): MergeResult {
   const next = cloneDataset(dataset)
   const skipped: MergeResult['skipped'] = []
   let applied = 0
 
-  for (const change of pending.changes) {
+  for (const change of changes) {
     const index = next.fixtures.findIndex((fixture) => fixture.id === change.fixtureId)
 
     if (change.kind === 'create') {
@@ -552,6 +555,20 @@ export function mergePending(dataset: Dataset, pending: PendingPayload): MergeRe
   }
 
   return { dataset: next, applied, skipped }
+}
+
+/** Apply the changes signed into a confirmation token. */
+export function mergePending(dataset: Dataset, pending: PendingPayload): MergeResult {
+  return mergeChanges(dataset, pending.changes)
+}
+
+/**
+ * Project a preview's proposed changes onto a clone of the dataset. Highlight
+ * Discovery receives the same fixture state the confirmation would write,
+ * without mutating the stored dataset or depending on a second source fetch.
+ */
+export function projectFixtures(dataset: Dataset, changes: ProposedChange[]): RawFixture[] {
+  return mergeChanges(dataset, changes.map(toProposed)).dataset.fixtures
 }
 
 /** True when every approved value is either already stored or still proposed by the source. */

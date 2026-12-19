@@ -279,6 +279,7 @@ export const en = {
     },
     titles: {
       scoreChangesFound: 'Score changes found',
+      scoresHighlightPreview: 'Score & highlight preview',
       scheduleHighlightPreview: 'Schedule & highlight preview',
       matchHighlightsFound: 'Match highlights found',
       scheduleChangesFound: 'Schedule changes found',
@@ -709,6 +710,7 @@ export const id: Dictionary = {
     },
     titles: {
       scoreChangesFound: 'Perubahan skor ditemukan',
+      scoresHighlightPreview: 'Pratinjau skor & cuplikan',
       scheduleHighlightPreview: 'Pratinjau jadwal & cuplikan',
       matchHighlightsFound: 'Cuplikan pertandingan ditemukan',
       scheduleChangesFound: 'Perubahan jadwal ditemukan',
@@ -1106,6 +1108,7 @@ export const su: Dictionary = {
     },
     titles: {
       scoreChangesFound: 'Parobahan skor kapanggih',
+      scoresHighlightPreview: 'Pratinjau skor & sorotan',
       scheduleHighlightPreview: 'Pratinjau jadwal & sorotan',
       matchHighlightsFound: 'Sorotan pertandingan kapanggih',
       scheduleChangesFound: 'Parobahan jadwal kapanggih',

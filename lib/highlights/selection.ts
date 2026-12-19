@@ -1,9 +1,27 @@
-import type { HighlightCandidate, HighlightSelection } from './types'
+import type { HighlightCandidate, HighlightPreview, HighlightSelection } from './types'
 
 export const EMPTY_SELECTION: HighlightSelection = {
   approvedCandidateIds: [],
   rejectedFixtureIds: [],
   manualUrls: {},
+}
+
+/**
+ * Highlight work that can justify opening a preview by itself. Manual URL
+ * targets are intentionally excluded: they are options, not pending work.
+ */
+export function hasHighlightWork(preview: HighlightPreview | undefined): boolean {
+  return !!preview && (preview.candidates.length > 0 || preview.searchStateChanged)
+}
+
+/** Anything the highlight section can display or accept once a preview is open. */
+export function hasHighlightOptions(preview: HighlightPreview | undefined): boolean {
+  return (
+    !!preview &&
+    (preview.candidates.length > 0 ||
+      preview.manualTargets.length > 0 ||
+      preview.searchStateChanged)
+  )
 }
 
 export interface CandidateGroup {

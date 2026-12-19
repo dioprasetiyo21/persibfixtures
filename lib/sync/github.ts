@@ -46,6 +46,15 @@ function contentsUrl(cfg: GithubConfig, path = cfg.path): string {
   return `${cfg.apiBase}/repos/${cfg.owner}/${cfg.repo}/contents/${path.replace(/^\/+/, '')}`
 }
 
+function repoUrl(cfg: GithubConfig, suffix: string): string {
+  return `${cfg.apiBase}/repos/${cfg.owner}/${cfg.repo}${suffix}`
+}
+
+/** Keep the slashes GitHub expects in ref paths while encoding each segment. */
+function refName(branch: string): string {
+  return branch.split('/').map(encodeURIComponent).join('/')
+}
+
 function decodeBase64(value: string): string {
   return Buffer.from(value.replace(/\s+/g, ''), 'base64').toString('utf8')
 }
@@ -278,6 +287,197 @@ export async function writeDataset(args: {
   message: string
 }): Promise<WriteResult> {
   return writeJsonFile(args)
+}
+
+/* ------------------------------- Git Data API ------------------------------- */
+
+/**
+ * Resolve the configured branch to its current head commit SHA. This is the
+ * only correct base for tree/commit operations: Contents API SHAs identify
+ * file blobs, not commits.
+ */
+export async function resolveBranchHead(cfg: GithubConfig = githubConfig()): Promise<string> {
+  const { status, body } = await githubFetch(
+    repoUrl(cfg, `/git/ref/heads/${refName(cfg.branch)}`),
+    cfg,
+    { method: 'GET' },
+  )
+  if (status === 401) throw new GithubError('GitHub rejected GITHUB_TOKEN', 'config', 401)
+  if (status === 403) throw new GithubError('GITHUB_TOKEN is not allowed to read this repository', 'config', 403)
+  if (status === 404) throw new GithubError(`Branch not found: ${cfg.branch}`, 'config', 404)
+  if (status !== 200) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
+  const ref = body as { object?: { sha?: string } }
+  if (!ref?.object?.sha) {
+    throw new GithubError('GitHub returned an unexpected ref payload', 'github_error', 502, body)
+  }
+  return ref.object.sha
+}
+
+/** Retrieve the tree SHA of a commit, used as `base_tree` for the new tree. */
+export async function readCommitTree(cfg: GithubConfig, commitSha: string): Promise<string> {
+  const { status, body } = await githubFetch(
+    repoUrl(cfg, `/git/commits/${encodeURIComponent(commitSha)}`),
+    cfg,
+    { method: 'GET' },
+  )
+  if (status === 401) throw new GithubError('GitHub rejected GITHUB_TOKEN', 'config', 401)
+  if (status === 403) throw new GithubError('GITHUB_TOKEN is not allowed to read this repository', 'config', 403)
+  if (status === 404) throw new GithubError(`Commit not found: ${commitSha}`, 'config', 404)
+  if (status !== 200) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
+  const commit = body as { tree?: { sha?: string } }
+  if (!commit?.tree?.sha) {
+    throw new GithubError('GitHub returned an unexpected commit payload', 'github_error', 502, body)
+  }
+  return commit.tree.sha
+}
+
+export interface FileAtRef {
+  content: string
+  /** Contents API blob SHA. Never a commit or tree SHA. */
+  sha: string
+}
+
+/**
+ * Read one file from an immutable commit snapshot (`?ref={commitSha}`).
+ * Unlike `readJsonFile` this never falls back: each caller decides how a
+ * missing or invalid file is handled.
+ */
+export async function readFileAtRef(
+  cfg: GithubConfig,
+  path: string,
+  ref: string,
+): Promise<FileAtRef | null> {
+  const { status, body } = await githubFetch(
+    `${contentsUrl(cfg, path)}?ref=${encodeURIComponent(ref)}`,
+    cfg,
+    { method: 'GET' },
+  )
+  if (status === 401) throw new GithubError('GitHub rejected GITHUB_TOKEN', 'config', 401)
+  if (status === 403) throw new GithubError('GITHUB_TOKEN is not allowed to read this repository', 'config', 403)
+  if (status === 404) return null
+  if (status !== 200) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
+  const file = body as { content?: string; sha?: string }
+  if (!file?.content || !file.sha) {
+    throw new GithubError('GitHub returned an unexpected file payload', 'github_error', 502)
+  }
+  return { content: decodeBase64(file.content), sha: file.sha }
+}
+
+/** Create one blob. Only changed files should ever reach this call. */
+export async function createBlob(cfg: GithubConfig, content: string): Promise<string> {
+  const { status, body } = await githubFetch(repoUrl(cfg, '/git/blobs'), cfg, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, encoding: 'utf-8' }),
+  })
+  if (status === 401 || status === 403) {
+    throw new GithubError('GITHUB_TOKEN cannot write to this repository (Contents: Read and write required)', 'config', 403)
+  }
+  if (status !== 201) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
+  const blob = body as { sha?: string }
+  if (!blob?.sha) throw new GithubError('GitHub did not confirm the blob', 'github_error', 502, body)
+  return blob.sha
+}
+
+export interface GitTreeEntry {
+  path: string
+  sha: string
+  mode?: string
+}
+
+/**
+ * Create a tree from the snapshot's `base_tree` plus only the changed entries.
+ * Unchanged files are inherited from the base tree and are never rewritten.
+ */
+export async function createTree(
+  cfg: GithubConfig,
+  baseTree: string,
+  entries: GitTreeEntry[],
+): Promise<string> {
+  const { status, body } = await githubFetch(repoUrl(cfg, '/git/trees'), cfg, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      base_tree: baseTree,
+      tree: entries.map((entry) => ({
+        path: entry.path.replace(/^\/+/, ''),
+        mode: entry.mode ?? '100644',
+        type: 'blob',
+        sha: entry.sha,
+      })),
+    }),
+  })
+  if (status === 401 || status === 403) {
+    throw new GithubError('GITHUB_TOKEN cannot write to this repository (Contents: Read and write required)', 'config', 403)
+  }
+  if (status !== 201) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
+  const tree = body as { sha?: string }
+  if (!tree?.sha) throw new GithubError('GitHub did not confirm the tree', 'github_error', 502, body)
+  return tree.sha
+}
+
+export interface GitCommit {
+  sha: string
+  url: string
+  message: string
+}
+
+/** Create exactly one commit whose only parent is the resolved head commit. */
+export async function createCommit(
+  cfg: GithubConfig,
+  args: { message: string; tree: string; parents: string[] },
+): Promise<GitCommit> {
+  const { status, body } = await githubFetch(repoUrl(cfg, '/git/commits'), cfg, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: args.message, tree: args.tree, parents: args.parents }),
+  })
+  if (status === 401 || status === 403) {
+    throw new GithubError('GITHUB_TOKEN cannot write to this repository (Contents: Read and write required)', 'config', 403)
+  }
+  if (status !== 201) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
+  const commit = body as { sha?: string; html_url?: string; message?: string }
+  if (!commit?.sha) throw new GithubError('GitHub did not confirm the commit', 'github_error', 502, body)
+  return {
+    sha: commit.sha,
+    url: commit.html_url ?? `https://github.com/${cfg.owner}/${cfg.repo}/commit/${commit.sha}`,
+    message: commit.message ?? args.message,
+  }
+}
+
+/**
+ * Point the branch at the new commit. `force: false` makes GitHub reject a
+ * concurrent update atomically instead of overwriting it.
+ */
+export async function updateBranchRef(cfg: GithubConfig, commitSha: string): Promise<void> {
+  const { status, body } = await githubFetch(
+    repoUrl(cfg, `/git/refs/heads/${refName(cfg.branch)}`),
+    cfg,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: commitSha, force: false }),
+    },
+  )
+  if (status === 409) throw new ShaConflictError()
+  if (status === 422) {
+    const message = typeof body === 'object' && body && 'message' in body
+      ? String((body as { message?: unknown }).message)
+      : ''
+    if (/reference[^.]*(?:does not exist|not exist|not found)/i.test(message)) {
+      throw new GithubError(`Branch not found: ${cfg.branch}`, 'config', 404)
+    }
+    // Only a genuine non-fast-forward/ref-update conflict is retried. Other
+    // 422 validation errors (even ones mentioning a SHA) keep their mapping.
+    if (/fast[-\s]?forward|reference update failed/i.test(message)) {
+      throw new ShaConflictError(message || undefined)
+    }
+    throw new GithubError(`GitHub rejected the branch update: ${message || 'validation error'}`, 'github_error', 422, body)
+  }
+  if (status === 401 || status === 403) {
+    throw new GithubError('GITHUB_TOKEN cannot write to this repository (Contents: Read and write required)', 'config', 403)
+  }
+  if (status !== 200) throw new GithubError(`GitHub responded ${status}`, 'github_error', 502, body)
 }
 
 export function commitMessageFor(kind: 'schedule' | 'scores' | 'highlights', count: number): string {

@@ -1,5 +1,5 @@
 import localResults from '@/data/results.json'
-import { fetchSourceMatches, matchToFixtures, pendingFixtures } from '@/lib/score-sources'
+import { fetchSourceMatches, matchToFixtures, pendingFixtures, type SourceMatch } from '@/lib/score-sources'
 import type { RawFixture, ScoreResult } from '@/lib/types'
 
 type ResultMap = Record<string, ScoreResult>
@@ -39,12 +39,20 @@ function parseResults(raw: unknown): ResultMap {
  * Apply the same score overlay order as /api/fixtures so a match that is only
  * Finished via results.json (or SCORES_SOURCE_URL) can still be searched.
  * Overlay failures are ignored here: they must never block schedule refresh.
+ *
+ * When `matches` is supplied (a scores refresh already scraped them), the
+ * source fetch is skipped instead of hitting the same sources twice.
  */
-export async function effectiveFinishedFixtures(fixtures: RawFixture[]): Promise<RawFixture[]> {
+export async function effectiveFinishedFixtures(
+  fixtures: RawFixture[],
+  options: { matches?: SourceMatch[] } = {},
+): Promise<RawFixture[]> {
   let results: ResultMap = { ...parseResults(localResults) }
 
   try {
-    const { matches } = await fetchSourceMatches(pendingFixtures(fixtures), { fresh: false })
+    const matches =
+      options.matches ??
+      (await fetchSourceMatches(pendingFixtures(fixtures), { fresh: false })).matches
     results = { ...results, ...matchToFixtures(fixtures, matches) }
   } catch {
     // Best-effort only.

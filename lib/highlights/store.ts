@@ -49,6 +49,12 @@ export interface HighlightReadResult {
   warning?: string
 }
 
+/** Keeps the bundled repository comment when a stored copy omits it. */
+export function withDefaultHighlightComment(store: HighlightStore): HighlightStore {
+  if (!store._comment) store._comment = fallbackStore._comment
+  return store
+}
+
 /** Reads data/highlights.json with the existing GitHub path logic and a safe fallback. */
 export async function readHighlightStore(options: { fresh?: boolean } = {}): Promise<HighlightReadResult> {
   const result = await readJsonFile<HighlightStore>({
@@ -57,9 +63,12 @@ export async function readHighlightStore(options: { fresh?: boolean } = {}): Pro
     fallback: emptyHighlightStore(),
     fresh: options.fresh,
   })
-  // Keep the repository comment when a valid remote copy omits it.
-  if (!result.value._comment) result.value._comment = fallbackStore._comment
-  return { store: result.value, sha: result.sha, source: result.source, warning: result.warning }
+  return {
+    store: withDefaultHighlightComment(result.value),
+    sha: result.sha,
+    source: result.source,
+    warning: result.warning,
+  }
 }
 
 /** Only validated, published highlights are sent to visitors. */
@@ -270,6 +279,13 @@ export function mergeHighlightOperations(
 
     if (existing?.source === 'manual' || isPublishableHighlight(existing)) {
       skipped.push({ fixtureId, reason: 'Published or manual highlight was kept' })
+      continue
+    }
+    // Replaying the same rejection while its cooldown is still active is a
+    // no-op: never refresh updatedAt or extend nextSearchAfter. Once the
+    // cooldown expires, a new rejection may record a fresh entry.
+    if (existing?.status === 'rejected' && cooldownActive(existing, now)) {
+      skipped.push({ fixtureId, reason: 'Rejection cooldown is already active' })
       continue
     }
     const entry: StoredHighlight = {

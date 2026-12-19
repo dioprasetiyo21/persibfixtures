@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getDictionary, localizeKnownText, translate, type Locale } from '@/lib/i18n'
+import { hasHighlightWork } from '@/lib/highlights/selection'
 import type { HighlightSelection } from '@/lib/highlights/types'
 import type { SyncConfirmResult, SyncKind, SyncPreview } from '@/lib/sync/types'
 
@@ -157,12 +158,8 @@ export function useSync(options: {
 
       setAuthenticated(true)
       const preview = body as SyncPreview
-      const hasHighlightWork =
-        !!preview?.highlights &&
-        (preview.highlights.candidates.length > 0 ||
-          preview.highlights.manualTargets.length > 0 ||
-          preview.highlights.searchStateChanged)
-      if (!preview?.changes?.length && !hasHighlightWork) {
+      const highlightWork = hasHighlightWork(preview?.highlights)
+      if (!preview?.changes?.length && !highlightWork) {
         setState({
           ...INITIAL,
           kind,
