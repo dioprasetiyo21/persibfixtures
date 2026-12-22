@@ -209,7 +209,7 @@ export function MatchDetailsModal({
                     </a>
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <BadgeCheck className="size-3.5 text-sunda-green" aria-hidden />
+                    <BadgeCheck className="size-3.5 text-persib-green" aria-hidden />
                     {translate(locale, 'common.verified')} {formatLongDate(f.verifiedAt, locale)}
                   </span>
                 </div>

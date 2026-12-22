@@ -74,7 +74,7 @@ export function CalendarToolbar(p: CalendarToolbarProps) {
               onClick={() => p.onViewChange(v.id)}
               className={cn(
                 'rounded px-2.5 py-1 text-xs font-semibold transition sm:px-3',
-                p.view === v.id ? 'bg-navy text-white' : 'text-muted-foreground hover:text-foreground',
+                p.view === v.id ? 'bg-persib-blue text-white' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {v.label}

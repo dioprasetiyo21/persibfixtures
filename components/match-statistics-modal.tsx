@@ -19,7 +19,7 @@ import type { Fixture } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /** Persib's kit colours by venue, with the neutral opponent bar in between. */
-const PERSIB_BLUE = '#1769AA'
+const PERSIB_BLUE = '#171B87'
 const PERSIB_WHITE = '#FFFFFF'
 const OPPONENT_NEUTRAL = '#94A3B8'
 

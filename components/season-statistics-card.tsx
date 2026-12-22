@@ -170,9 +170,9 @@ export function SeasonStatisticsCard({
     <section
       ref={sectionRef}
       aria-label={`${translate(locale, 'seasonStats.title')} · ${competitionLabel}`}
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-navy bg-card shadow-[0_1px_2px_rgba(10,35,80,0.08),0_4px_16px_-8px_rgba(10,35,80,0.25)]"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-persib-blue bg-card shadow-[0_1px_2px_rgba(23,27,135,0.08),0_4px_16px_-8px_rgba(23,27,135,0.25)]"
     >
-      <header className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-3 py-1.5 text-white">
+      <header className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-persib-blue px-3 py-1.5 text-white">
         <h2 className="font-display text-base font-bold uppercase tracking-wide">
           {translate(locale, 'seasonStats.title')}
         </h2>

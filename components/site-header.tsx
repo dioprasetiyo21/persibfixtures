@@ -44,7 +44,7 @@ export function SiteHeader({
   const comp = next ? COMPETITION_MAP[next.competition] : null
 
   return (
-    <header className="relative overflow-hidden bg-navy text-white">
+    <header className="relative overflow-hidden bg-persib-blue text-white">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-[0.07] [background:repeating-linear-gradient(115deg,#fff_0_2px,transparent_2px_28px)]"
@@ -70,7 +70,7 @@ export function SiteHeader({
           <div>
             <div className="flex items-center gap-2">
               <SundaFlagStrip className="h-1.5 w-10" />
-              <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-[#8FB6EE]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-persib-yellow">
                 {translate(locale, 'app.season')} {meta?.season ?? '2026/2027'}
               </p>
             </div>

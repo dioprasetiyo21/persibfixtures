@@ -51,7 +51,7 @@ export function DashboardStats({ total, upcoming, completed, competitions, recor
         value={competitions}
         hint={translate(locale, 'dashboard.activeThisSeason')}
       />
-      <div className="col-span-2 flex flex-col justify-between gap-1 rounded-lg bg-navy px-4 py-3 text-white shadow-sm ring-1 ring-inset ring-white/10 md:col-span-2 lg:col-span-1">
+      <div className="col-span-2 flex flex-col justify-between gap-1 rounded-lg bg-persib-blue px-4 py-3 text-white shadow-sm ring-1 ring-inset ring-white/10 md:col-span-2 lg:col-span-1">
         <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
           {translate(locale, 'dashboard.nextMatchIn')}
         </span>

@@ -16,7 +16,7 @@ export function CompetitionFilter({ value, onChange, counts }: CompetitionFilter
   const { locale } = useLanguage()
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   const items = [
-    { id: 'ALL' as const, name: t(locale, 'app.allCompetitions'), color: '#0A2350' },
+    { id: 'ALL' as const, name: t(locale, 'app.allCompetitions'), color: '#171B87' },
     ...COMPETITIONS,
   ]
   return (
@@ -38,8 +38,8 @@ export function CompetitionFilter({ value, onChange, counts }: CompetitionFilter
             className={cn(
               'flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-ring',
               active
-                ? 'border-navy bg-navy text-white shadow-sm'
-                : 'border-border bg-card text-foreground hover:border-navy/40',
+                ? 'border-persib-blue bg-persib-blue text-white shadow-sm'
+                : 'border-border bg-card text-foreground hover:border-persib-blue/40',
             )}
           >
             <span

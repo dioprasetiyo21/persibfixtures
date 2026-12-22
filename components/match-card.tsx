@@ -256,7 +256,7 @@ export function MatchCard({ fixture: f, onSelect, variant, day, isToday }: Match
       type="button"
       onClick={() => onSelect(f)}
       aria-label={ariaLabel(f, locale)}
-      className="flex min-w-0 w-full items-stretch overflow-hidden rounded-md border border-border bg-card text-left transition hover:border-navy-2/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-ring"
+      className="flex min-w-0 w-full items-stretch overflow-hidden rounded-md border border-border bg-card text-left transition hover:border-persib-blue-secondary/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span className="w-1.5 shrink-0" style={{ backgroundColor: comp.color }} />
       <span className="flex w-16 shrink-0 flex-col justify-center border-r border-border px-2 py-2 sm:w-24 sm:px-3">
