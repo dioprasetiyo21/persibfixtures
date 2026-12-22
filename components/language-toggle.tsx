@@ -19,7 +19,7 @@ const OPTIONS: { value: Locale; label: string; flag: string; nameKey: 'english' 
   { value: 'su', label: 'Basa Sunda', flag: '🌿', nameKey: 'sundanese' },
 ]
 
-/** Language selector for the navy header; the flag stays visible on mobile. */
+/** Language selector for the brand header; the flag stays visible on mobile. */
 export function LanguageToggle({ className }: { className?: string }) {
   const { locale, setLocale } = useLanguage()
   const active = OPTIONS.find((option) => option.value === locale) ?? OPTIONS[0]

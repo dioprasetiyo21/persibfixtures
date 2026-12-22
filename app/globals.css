@@ -9,9 +9,12 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-barlow), var(--font-inter), sans-serif;
 
-  /* Brand colours that stay the same in both themes (used as solid surfaces). */
-  --color-navy: #0A2350;
-  --color-navy-2: #123C82;
+  /* PERSIB-inspired brand palette (design references, not official standards).
+     These stay the same in both themes because they are used as solid surfaces. */
+  --color-persib-blue: var(--persib-blue);
+  --color-persib-blue-secondary: var(--persib-blue-secondary);
+  --color-persib-green: var(--persib-green);
+  --color-persib-yellow: var(--persib-yellow);
   --color-sunda-green: var(--sunda-green);
   --color-sunda-gold: var(--sunda-gold);
   --color-sunda-blue: var(--sunda-blue);
@@ -67,32 +70,38 @@
 /* ── Light theme ─────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
+  /* PERSIB-inspired brand palette. */
+  --persib-blue: #171B87;
+  --persib-blue-secondary: #263F93;
+  --persib-green: #179E3C;
+  --persib-yellow: #FFF200;
+
   --background: #F3F5F9;
   --foreground: #0B1A33;
   --card: #FFFFFF;
   --card-foreground: #0B1A33;
   --popover: #FFFFFF;
   --popover-foreground: #0B1A33;
-  --primary: #0A2350;
+  --primary: #171B87;
   --primary-foreground: #FFFFFF;
-  --secondary: #E8EEF7;
-  --secondary-foreground: #0A2350;
+  --secondary: #E8EAF7;
+  --secondary-foreground: #171B87;
   --muted: #EEF2F8;
   --muted-foreground: #5B6A82;
-  --accent: #E3EBF8;
-  --accent-foreground: #0A2350;
+  --accent: #E4E7F8;
+  --accent-foreground: #171B87;
   --destructive: #DC2626;
   --border: #D6DEEB;
   --input: #D6DEEB;
-  --ring: #3478D4;
+  --ring: #263F93;
 
   /* Adaptive brand ink used for headings that sit on card/background surfaces. */
-  --brand: #0A2350;
+  --brand: #171B87;
   /* Blue accent used for links and the relocated statistics button. */
-  --info: #1B5AA8;
-  --info-surface: #E7F0FC;
-  --info-surface-hover: #D8E8FA;
-  --info-border: #B9D4F2;
+  --info: #263F93;
+  --info-surface: #EDEFFA;
+  --info-surface-hover: #E1E4F7;
+  --info-border: #C3C8EC;
   --gridline: #C7D2E4;
 
   /* Sundanese accent palette: restrained, inspired by Bandung historical colors. */
@@ -105,19 +114,19 @@
   --comp-pi-ink: #13727D;
 
   --radius: 0.625rem;
-  --chart-1: #3478D4;
-  --chart-2: #0A2350;
+  --chart-1: #263F93;
+  --chart-2: #171B87;
   --chart-3: #2AA8B5;
   --chart-4: #F58220;
   --chart-5: #7652B8;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #0B1A33;
-  --sidebar-primary: #0A2350;
+  --sidebar-primary: #171B87;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #EEF2F8;
-  --sidebar-accent-foreground: #0A2350;
+  --sidebar-accent-foreground: #171B87;
   --sidebar-border: #D6DEEB;
-  --sidebar-ring: #3478D4;
+  --sidebar-ring: #263F93;
 }
 
 /* ── Dark theme ──────────────────────────────────────────────────────────── */
@@ -129,24 +138,24 @@
   --card-foreground: #E7EDF6;
   --popover: #13253F;
   --popover-foreground: #E7EDF6;
-  --primary: #4C8DE0;
-  --primary-foreground: #061020;
-  --secondary: #1B2E4A;
-  --secondary-foreground: #DCE6F5;
+  --primary: #9AA4F4;
+  --primary-foreground: #0B1030;
+  --secondary: #1E2450;
+  --secondary-foreground: #DDE0FA;
   --muted: #16273F;
   --muted-foreground: #9FB0C8;
-  --accent: #1E3A5F;
+  --accent: #232A5C;
   --accent-foreground: #E7EDF6;
   --destructive: #F87171;
   --border: #243B5C;
   --input: #2A4368;
-  --ring: #5B9BF0;
+  --ring: #8F9AF0;
 
-  --brand: #DCE8FA;
-  --info: #A9CCF5;
-  --info-surface: #13294A;
-  --info-surface-hover: #1B3559;
-  --info-border: #2E5A96;
+  --brand: #C9CEF9;
+  --info: #AAB5F7;
+  --info-surface: #1A1F4D;
+  --info-surface-hover: #232A63;
+  --info-border: #3A4291;
   --gridline: #243B5C;
 
   --sunda-green: #5FB89A;
@@ -156,19 +165,19 @@
   --comp-acc-ink: #F58220;
   --comp-pi-ink: #2AA8B5;
 
-  --chart-1: #6FA3EA;
-  --chart-2: #9DC0F0;
+  --chart-1: #8F9AF0;
+  --chart-2: #C9CEF9;
   --chart-3: #5FD0DC;
   --chart-4: #F5A65B;
   --chart-5: #A78BE0;
   --sidebar: #12233C;
   --sidebar-foreground: #E7EDF6;
-  --sidebar-primary: #4C8DE0;
-  --sidebar-primary-foreground: #061020;
-  --sidebar-accent: #1E3A5F;
+  --sidebar-primary: #9AA4F4;
+  --sidebar-primary-foreground: #0B1030;
+  --sidebar-accent: #232A5C;
   --sidebar-accent-foreground: #E7EDF6;
   --sidebar-border: #243B5C;
-  --sidebar-ring: #5B9BF0;
+  --sidebar-ring: #8F9AF0;
 }
 
 @layer base {

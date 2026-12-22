@@ -21,7 +21,7 @@ const OPTIONS: { value: ThemeMode; icon: typeof Sun }[] = [
 ]
 
 /**
- * Light / Dark / System selector. Styled for the navy header by default; pass
+ * Light / Dark / System selector. Styled for the brand header by default; pass
  * `className` to override the trigger when used on another surface.
  */
 export function ThemeToggle({ className }: { className?: string }) {
