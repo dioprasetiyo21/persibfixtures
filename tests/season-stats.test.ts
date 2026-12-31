@@ -365,10 +365,17 @@ test('the bundled dataset keeps notes goals equal to the Persib score', () => {
     }
   }
 
+  // Independent arithmetic over the raw dataset, not via computeSeasonStatistics.
+  const expectedPersibGoals = finishedFixtures.reduce(
+    (sum, item) => sum + (item.score?.persib ?? 0),
+    0,
+  )
+
   const totals = stats.computeSeasonStatistics(dataset.fixtures, { competition: 'ALL' })
   assert.deepEqual(mismatches, [], mismatches.join('\n'))
-  assert.equal(scorerGoals, totals.goalsFor)
-  assert.equal(totals.goalsFor, 42)
+  assert.ok(expectedPersibGoals > 0, 'the dataset has completed matches with goals')
+  assert.equal(scorerGoals, expectedPersibGoals, 'scorer notes reconcile with saved scores')
+  assert.equal(totals.goalsFor, expectedPersibGoals, 'season totals reconcile with saved scores')
 })
 
 test('goal difference is goals for minus goals against', () => {
