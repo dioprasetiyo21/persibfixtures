@@ -15,6 +15,7 @@ import { readDataset } from './github'
 import { buildPlan, projectFixtures, toProposed, wibDate } from './plan'
 import { pendingExpiry, readPending, signPending } from './pending'
 import { publishPending } from './publish'
+import { FIXTURES_TAG } from '../score-sources-cache'
 import { collectSourceMatches } from './sources'
 import { isPersib } from './teams'
 import type {
@@ -60,7 +61,7 @@ function safeError(error: unknown): string {
 
 function revalidateFixtureData(): void {
   try {
-    revalidateTag('fixtures', { expire: 0 })
+    revalidateTag(FIXTURES_TAG, { expire: 0 })
     revalidatePath('/api/fixtures')
   } catch {
     // Revalidation outside a request scope is harmless.

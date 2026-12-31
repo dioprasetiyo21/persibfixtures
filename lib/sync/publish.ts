@@ -21,6 +21,7 @@ import {
   updateBranchRef,
   type GitTreeEntry,
 } from './github'
+import { elapsedMs, logStructured } from './observability'
 import { mergePending, pendingIsStillValid } from './plan'
 import type {
   Dataset,
@@ -162,132 +163,183 @@ export async function publishPending(input: PublishInput): Promise<PublishOutcom
 
   let freshChanges: ProposedChange[] | null = null
   let lastError: unknown = null
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const head = await resolveBranchHead(cfg)
-    const baseTree = await readCommitTree(cfg, head)
-    const fixtureSnapshot = await readDatasetSnapshot(cfg, head)
-    const highlightSnapshot = await readHighlightSnapshot(highlightsCfg, head)
-
-    if (input.recheck) {
-      // Scrape once; a retry only revalidates the same fresh plan against the
-      // new snapshot instead of hitting the official sources twice.
-      if (attempt === 0) freshChanges = await input.recheck(fixtureSnapshot.dataset)
-      const validity = pendingIsStillValid(fixtureSnapshot.dataset, pending, freshChanges ?? [])
-      if (!validity.valid) throw new StalePreviewError(validity.stale)
-    }
-
-    const warnings: string[] = []
-
-    const fixtureMerge = mergePending(fixtureSnapshot.dataset, pending)
-    let fixtureContent: string | null = null
-    if (fixtureMerge.applied > 0) {
-      const next = fixtureMerge.dataset
-      next.meta.lastUpdated = nowWibIso()
-      validateDataset(next)
-      const serialized = serializeDataset(next)
-      if (serialized !== fixtureSnapshot.content) fixtureContent = serialized
-    }
-
-    let highlightContent: string | null = null
-    let highlightApplied = 0
-    const highlightSkipped: Array<{ fixtureId: string; reason: string }> = []
-    if (highlightRequested) {
-      if (highlightSnapshot.warning) warnings.push(highlightSnapshot.warning)
-      if (highlightSnapshot.invalid) {
-        warnings.push('Highlights were not written because the existing file is invalid')
-      } else {
-        const merge = mergeHighlightOperations(highlightSnapshot.store, operations)
-        const nextStore: HighlightStore = {
-          ...merge.store,
-          searchState: mergeSearchStates(
-            highlightSnapshot.store.searchState,
-            pending.highlights?.searchState,
-          ),
-        }
-        // Validate the final store before any Git object is created.
-        validateHighlightStore(nextStore)
-        const serialized = serializeHighlightStore(nextStore)
-        const normalizedCurrent = serializeHighlightStore(highlightSnapshot.store)
-        if (serialized !== normalizedCurrent && serialized !== highlightSnapshot.content) {
-          highlightContent = serialized
-        }
-        highlightApplied = merge.applied
-        highlightSkipped.push(...merge.skipped)
-      }
-    }
-    for (const skip of highlightSkipped) {
-      warnings.push(`Highlight ${skip.fixtureId}: ${skip.reason}`)
-    }
-
-    if (!fixtureContent && !highlightContent) {
-      return {
-        committed: false,
-        commit: null,
-        files: [
-          { path: cfg.path, committed: false, sha: fixtureSnapshot.sha, action: 'unchanged' },
-          { path: highlightsCfg.path, committed: false, sha: highlightSnapshot.sha, action: 'unchanged' },
-        ],
-        applied: 0,
-        ...(operations.length > 0 ? { highlightsApplied: 0 } : {}),
-        warnings,
-        fileSha: fixtureSnapshot.sha,
-      }
-    }
-
-    // Only changed files become blobs; everything else is inherited from the
-    // snapshot's base tree.
-    const fixtureBlob = fixtureContent ? await createBlob(cfg, fixtureContent) : null
-    const highlightBlob = highlightContent ? await createBlob(highlightsCfg, highlightContent) : null
-    const entries: GitTreeEntry[] = []
-    if (fixtureBlob) entries.push({ path: cfg.path, sha: fixtureBlob })
-    if (highlightBlob) entries.push({ path: highlightsCfg.path, sha: highlightBlob })
-    const tree = await createTree(cfg, baseTree, entries)
-    const message = publishMessage(
-      pending.kind,
-      !!fixtureContent,
-      !!highlightContent,
-      fixtureMerge.applied,
-      highlightApplied,
-    )
-    const commit = await createCommit(cfg, { message, tree, parents: [head] })
-
-    try {
-      await updateBranchRef(cfg, commit.sha)
-    } catch (error) {
-      // A concurrent update is the only failure worth retrying: the next
-      // attempt starts again from the new head, tree and file snapshots.
-      if (error instanceof ShaConflictError && attempt === 0) {
-        lastError = error
-        continue
-      }
-      throw error
-    }
-
-    return {
-      committed: true,
-      commit,
-      files: [
-        {
-          path: cfg.path,
-          committed: !!fixtureContent,
-          sha: fixtureBlob ?? fixtureSnapshot.sha,
-          action: fixtureContent ? 'changed' : 'unchanged',
-        },
-        {
-          path: highlightsCfg.path,
-          committed: !!highlightContent,
-          sha: highlightBlob ?? highlightSnapshot.sha,
-          action: highlightContent ? 'changed' : 'unchanged',
-        },
-      ],
-      applied: fixtureContent ? fixtureMerge.applied : 0,
-      ...(operations.length > 0 ? { highlightsApplied: highlightApplied } : {}),
-      warnings,
-      fileSha: fixtureBlob ?? fixtureSnapshot.sha,
-    }
+  let attempt = 0
+  const publishStarted = Date.now()
+  const stage = (
+    name: string,
+    extra: { status?: string | number; code?: string; commitSha?: string } = {},
+  ) => {
+    logStructured({
+      operation: 'publish',
+      stage: name,
+      durationMs: elapsedMs(publishStarted),
+      attempt,
+      ...extra,
+    })
   }
 
-  if (lastError instanceof GithubError) throw lastError
-  throw new ShaConflictError()
+  try {
+    for (attempt = 0; attempt < 2; attempt++) {
+      stage('attempt_start')
+      const head = await resolveBranchHead(cfg)
+      // All three reads depend only on the resolved head commit and are safe
+      // to run concurrently against that same immutable snapshot.
+      const readsStarted = Date.now()
+      const [baseTree, fixtureSnapshot, highlightSnapshot] = await Promise.all([
+        readCommitTree(cfg, head),
+        readDatasetSnapshot(cfg, head),
+        readHighlightSnapshot(highlightsCfg, head),
+      ])
+      logStructured({
+        operation: 'publish',
+        stage: 'snapshot_read',
+        status: 'ok',
+        durationMs: elapsedMs(readsStarted),
+        attempt,
+      })
+
+      if (input.recheck) {
+        // Scrape once; a retry only revalidates the same fresh plan against the
+        // new snapshot instead of hitting the official sources twice.
+        if (attempt === 0) freshChanges = await input.recheck(fixtureSnapshot.dataset)
+        const validity = pendingIsStillValid(fixtureSnapshot.dataset, pending, freshChanges ?? [])
+        if (!validity.valid) throw new StalePreviewError(validity.stale)
+      }
+
+      const warnings: string[] = []
+
+      const fixtureMerge = mergePending(fixtureSnapshot.dataset, pending)
+      let fixtureContent: string | null = null
+      if (fixtureMerge.applied > 0) {
+        const next = fixtureMerge.dataset
+        next.meta.lastUpdated = nowWibIso()
+        validateDataset(next)
+        const serialized = serializeDataset(next)
+        if (serialized !== fixtureSnapshot.content) fixtureContent = serialized
+      }
+
+      let highlightContent: string | null = null
+      let highlightApplied = 0
+      const highlightSkipped: Array<{ fixtureId: string; reason: string }> = []
+      if (highlightRequested) {
+        if (highlightSnapshot.warning) warnings.push(highlightSnapshot.warning)
+        if (highlightSnapshot.invalid) {
+          warnings.push('Highlights were not written because the existing file is invalid')
+        } else {
+          const merge = mergeHighlightOperations(highlightSnapshot.store, operations)
+          const nextStore: HighlightStore = {
+            ...merge.store,
+            searchState: mergeSearchStates(
+              highlightSnapshot.store.searchState,
+              pending.highlights?.searchState,
+            ),
+          }
+          // Validate the final store before any Git object is created.
+          validateHighlightStore(nextStore)
+          const serialized = serializeHighlightStore(nextStore)
+          const normalizedCurrent = serializeHighlightStore(highlightSnapshot.store)
+          if (serialized !== normalizedCurrent && serialized !== highlightSnapshot.content) {
+            highlightContent = serialized
+          }
+          highlightApplied = merge.applied
+          highlightSkipped.push(...merge.skipped)
+        }
+      }
+      for (const skip of highlightSkipped) {
+        warnings.push(`Highlight ${skip.fixtureId}: ${skip.reason}`)
+      }
+      stage('merge_validate', { status: 'ok' })
+
+      if (!fixtureContent && !highlightContent) {
+        stage('result', { status: 'unchanged' })
+        return {
+          committed: false,
+          commit: null,
+          files: [
+            { path: cfg.path, committed: false, sha: fixtureSnapshot.sha, action: 'unchanged' },
+            { path: highlightsCfg.path, committed: false, sha: highlightSnapshot.sha, action: 'unchanged' },
+          ],
+          applied: 0,
+          ...(operations.length > 0 ? { highlightsApplied: 0 } : {}),
+          warnings,
+          fileSha: fixtureSnapshot.sha,
+        }
+      }
+
+      // Only changed files become blobs; both blobs are independent and can be
+      // created concurrently. Everything else is inherited from the base tree.
+      const blobsStarted = Date.now()
+      const [fixtureBlob, highlightBlob] = await Promise.all([
+        fixtureContent ? createBlob(cfg, fixtureContent) : Promise.resolve(null),
+        highlightContent ? createBlob(highlightsCfg, highlightContent) : Promise.resolve(null),
+      ])
+      logStructured({
+        operation: 'publish',
+        stage: 'blobs_created',
+        status: 'ok',
+        durationMs: elapsedMs(blobsStarted),
+        attempt,
+      })
+      const entries: GitTreeEntry[] = []
+      if (fixtureBlob) entries.push({ path: cfg.path, sha: fixtureBlob })
+      if (highlightBlob) entries.push({ path: highlightsCfg.path, sha: highlightBlob })
+      const tree = await createTree(cfg, baseTree, entries)
+      const message = publishMessage(
+        pending.kind,
+        !!fixtureContent,
+        !!highlightContent,
+        fixtureMerge.applied,
+        highlightApplied,
+      )
+      const commit = await createCommit(cfg, { message, tree, parents: [head] })
+      stage('objects_created', { status: 'ok', commitSha: commit.sha })
+
+      try {
+        await updateBranchRef(cfg, commit.sha)
+      } catch (error) {
+        // A concurrent update is the only failure worth retrying: the next
+        // attempt starts again from the new head, tree and file snapshots.
+        if (error instanceof ShaConflictError && attempt === 0) {
+          lastError = error
+          stage('conflict_retry', { status: 'conflict', code: 'github_conflict' })
+          continue
+        }
+        throw error
+      }
+      stage('ref_update', { status: 'ok' })
+      stage('result', { status: 'committed', commitSha: commit.sha })
+
+      return {
+        committed: true,
+        commit,
+        files: [
+          {
+            path: cfg.path,
+            committed: !!fixtureContent,
+            sha: fixtureBlob ?? fixtureSnapshot.sha,
+            action: fixtureContent ? 'changed' : 'unchanged',
+          },
+          {
+            path: highlightsCfg.path,
+            committed: !!highlightContent,
+            sha: highlightBlob ?? highlightSnapshot.sha,
+            action: highlightContent ? 'changed' : 'unchanged',
+          },
+        ],
+        applied: fixtureContent ? fixtureMerge.applied : 0,
+        ...(operations.length > 0 ? { highlightsApplied: highlightApplied } : {}),
+        warnings,
+        fileSha: fixtureBlob ?? fixtureSnapshot.sha,
+      }
+    }
+
+    if (lastError instanceof GithubError) throw lastError
+    throw new ShaConflictError()
+  } catch (error) {
+    stage('error', {
+      status: 'error',
+      code: error instanceof GithubError ? error.code : error instanceof DatasetError ? 'invalid_dataset' : 'internal',
+    })
+    throw error
+  }
 }

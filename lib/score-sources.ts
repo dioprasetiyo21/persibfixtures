@@ -20,6 +20,8 @@ const ACC_URL = 'https://aseanutdfc.com/id/asean-club-championship/matches'
 const AFC_URL = 'https://www.the-afc.com/api/live/fixtures'
 const ILEAGUE_CUP_WEEKS = 8
 const MAX_SUPER_LEAGUE_WEEKS = 8
+/** Scoped tag shared by cached upstream score responses and processed results. */
+export const SCORE_SOURCES_TAG = 'score-sources'
 
 const MONTHS: Record<string, string> = {
   Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
@@ -32,7 +34,9 @@ async function fetchText(url: string, { fresh }: FetchMode): Promise<string> {
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PersibCalendar/1.0)', Accept: 'text/html,application/json' },
     signal: AbortSignal.timeout(12000),
-    ...(fresh ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }),
+    ...(fresh
+      ? { cache: 'no-store' as const }
+      : { next: { revalidate: 60, tags: [SCORE_SOURCES_TAG] } }),
   })
   if (!res.ok) throw new Error(`${new URL(url).hostname} responded ${res.status}`)
   return res.text()

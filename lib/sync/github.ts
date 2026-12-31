@@ -1,6 +1,7 @@
 import localDataset from '@/data/fixtures.json'
 import { githubConfig, rawFileUrl, rawFixturesUrl, type GithubConfig } from './config'
 import { DatasetError, validateDataset } from './dataset'
+import { elapsedMs, logStructured, sanitizeLogPath } from './observability'
 import type { Dataset } from './types'
 
 export type ReadSource = 'github' | 'raw' | 'local'
@@ -64,6 +65,20 @@ async function githubFetch(
   cfg: GithubConfig,
   init: RequestInit,
 ): Promise<{ status: number; body: unknown }> {
+  const started = Date.now()
+  const method = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET'
+  const path = sanitizeLogPath(url)
+  const emit = (status: string | number, code?: string) => {
+    logStructured({
+      operation: 'github.request',
+      stage: path ?? 'unknown',
+      status,
+      durationMs: elapsedMs(started),
+      ...(method ? { source: method } : {}),
+      ...(code ? { code } : {}),
+    })
+  }
+
   let res: Response
   try {
     res = await fetch(url, {
@@ -73,6 +88,7 @@ async function githubFetch(
       signal: AbortSignal.timeout(20_000),
     })
   } catch (error) {
+    emit('error', 'github_error')
     throw new GithubError(
       `Could not reach GitHub: ${error instanceof Error ? error.message : 'network error'}`,
       'github_error',
@@ -90,6 +106,7 @@ async function githubFetch(
 
   if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') {
     const reset = res.headers.get('x-ratelimit-reset')
+    emit(429, 'github_error')
     throw new GithubError(
       `GitHub rate limit reached${reset ? ` (resets at ${new Date(Number(reset) * 1000).toISOString()})` : ''}`,
       'github_error',
@@ -97,6 +114,7 @@ async function githubFetch(
     )
   }
 
+  emit(res.status, res.ok ? undefined : 'github_error')
   return { status: res.status, body }
 }
 

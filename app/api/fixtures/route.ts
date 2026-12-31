@@ -5,7 +5,9 @@ import type { PublicHighlight } from '@/lib/highlights/types'
 import { validateDataset } from '@/lib/sync/dataset'
 import { readDataset } from '@/lib/sync/github'
 import type { Dataset } from '@/lib/sync/types'
-import { fetchSourceMatches, matchToFixtures, pendingFixtures } from '@/lib/score-sources'
+import { elapsedMs, logStructured } from '@/lib/sync/observability'
+import { matchToFixtures, pendingFixtures } from '@/lib/score-sources'
+import { cachedFetchSourceMatches } from '@/lib/score-sources-cache'
 import type {
   Fixture,
   FixturesPayload,
@@ -127,21 +129,52 @@ function normalize(data: Dataset, results: ResultMap): { fixtures: Fixture[]; ap
  * SCORES_SOURCE_URL. Pass ?refresh=1 to bypass cached sources.
  */
 export async function GET(request: Request) {
+  const started = Date.now()
   const forceFresh = new URL(request.url).searchParams.has('refresh')
   const scoresUrl = process.env.SCORES_SOURCE_URL
+  const logStage = (
+    stage: string,
+    durationMs: number | undefined,
+    extra: { status?: string | number; source?: string; code?: string } = {},
+  ) => {
+    logStructured({
+      operation: 'fixtures.api',
+      stage,
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      status: extra.status ?? 'ok',
+      ...(extra.source ? { source: extra.source } : {}),
+      ...(extra.code ? { code: extra.code } : {}),
+    })
+  }
 
   try {
+    const baseStarted = Date.now()
     const base = await loadBase(forceFresh)
+    logStage('base_dataset', elapsedMs(baseStarted), {
+      status: base.error ? 'fallback' : 'ok',
+      source: base.source,
+    })
     const errors: string[] = []
     if (base.error) errors.push(`${base.source} fixture source unavailable (${base.error})`)
 
-    const { matches, reports } = await fetchSourceMatches(pendingFixtures(base.dataset.fixtures), {
+    const scoresStarted = Date.now()
+    const { matches, reports } = await cachedFetchSourceMatches(pendingFixtures(base.dataset.fixtures), {
       fresh: forceFresh,
     })
     const scraped = matchToFixtures(base.dataset.fixtures, matches)
     for (const report of reports) {
+      // Only sanitized labels and boolean outcomes are logged; no error text
+      // or scraped fixture/player content can reach the log stream.
+      logStage('scores_source', undefined, {
+        status: report.ok ? 'ok' : 'failed',
+        source: report.name.replace(/[^A-Za-z0-9_.\- ]/g, '').slice(0, 80),
+      })
       if (!report.ok) errors.push(`${report.name}: ${report.error ?? 'failed'}`)
     }
+    logStage('scores_process', elapsedMs(scoresStarted), {
+      status: reports.some((report) => !report.ok) ? 'partial' : 'ok',
+      source: `${reports.filter((report) => report.ok).length}/${reports.length}`,
+    })
 
     const manual = parseResults(localResults)
     let results: ResultMap = { ...scraped, ...manual }
@@ -164,11 +197,17 @@ export async function GET(request: Request) {
     // Highlights are optional and isolated: a missing or invalid highlight
     // store must never affect fixtures, scores, statistics, or the calendar.
     let highlights: Record<string, PublicHighlight> | undefined
+    const highlightsStarted = Date.now()
     try {
       const current = await readHighlightStore({ fresh: forceFresh })
       const published = publicHighlights(current.store)
       if (Object.keys(published).length > 0) highlights = published
+      logStage('highlights', elapsedMs(highlightsStarted), {
+        status: 'ok',
+        source: current.source,
+      })
     } catch {
+      logStage('highlights', elapsedMs(highlightsStarted), { status: 'failed' })
       // Degrade to no highlights.
     }
 
@@ -183,8 +222,10 @@ export async function GET(request: Request) {
       scores: { origin, applied, ...(scoresError ? { error: scoresError } : {}) },
       ...(highlights ? { highlights } : {}),
     }
+    logStage('total', elapsedMs(started), { status: 'ok' })
     return Response.json(payload, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
+    logStage('total', elapsedMs(started), { status: 'error', code: 'internal' })
     return Response.json(
       { error: error instanceof Error ? error.message : 'Failed to load fixtures' },
       { status: 502 },
